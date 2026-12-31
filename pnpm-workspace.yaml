@@ -39,3 +39,5 @@ overrides:
   source-map-js: ">=1.2.2" # GHSA-68fv-2mgg-jv7q — indeksli source map ile olay döngüsü DoS (postcss üzerinden)
   browserslist: ">=4.28.7" # CVE-2026-73088 prototip kirliliği + CVE-2026-73089 DoS
   "nanoid@3": ">=3.3.18 <4" # CVE-2026-67213 — sonsuz döngü DoS (postcss'in 3.x hattı)
+  "glob@14": ">=15.0.14 <16" # GHSA-w4g8-mp59-hhc3 + includeChildMatches — @sentry/bundler-plugins hâlâ 14.x istiyor; minimatch 11.0.25+ da bununla gelir
+  "js-yaml@4": ">=4.3.3 <5" # yüksek önemli DoS — @redocly/openapi-core (yalnız sözleşme üretimi) eski yamayı sabitliyor

@@ -7,6 +7,7 @@ import {
   registerViaApi,
   signIn,
   submitRegistration,
+  verifyEmailViaApi,
   waitForEmail,
 } from "./support/stack";
 
@@ -69,6 +70,7 @@ test("üye /usage'ı açar ama yönetici teşhisini GÖRMEZ", async ({
   const member = newIdentity("kullanim-uye");
 
   await registerViaApi(request, apiBase, admin);
+  await verifyEmailViaApi(request, apiBase, admin);
   await signIn(page, admin, /\/panel/);
 
   // Üye davet edilir (rol seçici varsayılanı "Üye").

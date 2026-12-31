@@ -39,7 +39,7 @@ yükleme ──► R2 (imzalı URL) ──► Celery hattı ──────�
 
 | Katman | Teknoloji |
 |---|---|
-| Frontend | Next.js 15 (App Router) · React 19 · TypeScript strict · Tailwind v4 · shadcn/ui · TanStack Query · react-pdf |
+| Frontend | Next.js 16 (App Router) · React 19 · TypeScript strict · Tailwind v4 · shadcn/ui · TanStack Query · react-pdf |
 | API | FastAPI (async) · `/api/v1` · SSE canlı durum · tutarlı hata modeli |
 | Worker | Celery + Redis — durum makineli, idempotent işleme hattı |
 | Veri | PostgreSQL 16 + pgvector · RLS ile kiracı izolasyonu · Redis · Cloudflare R2 |

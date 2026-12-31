@@ -357,6 +357,22 @@ jobs:
           --timeout 15m
           --exit-code 1
 
+  worker-audit:
+    # Ayrı iş: `security` yalnız API imajının paketlerini denetliyordu; ayrıştırma,
+    # OCR ve gömme yığını (torch, pillow, transformers…) hiç taranmıyordu. Ayrı
+    # tutulur ki buradaki düzeltmesiz bir açık diğer güvenlik adımlarını örtmesin.
+    name: İşçi bağımlılık denetimi (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: uv kurulumu
+        uses: astral-sh/setup-uv@v7
+      - name: pip-audit (bütün gruplar)
+        run: |
+          uv export --frozen --all-packages --all-groups --all-extras \
+            --no-emit-workspace -o /tmp/req-all.txt
+          uvx pip-audit --no-deps --disable-pip -r /tmp/req-all.txt
+
   image-scan:
     name: İmaj taraması (trivy)
     runs-on: ubuntu-latest

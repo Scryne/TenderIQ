@@ -168,7 +168,7 @@ def build_authorization(
 def verify_webhook_signature(*, secret_key: str, raw_body: bytes, provided: str) -> None:
     """Webhook imzasını sabit zamanlı doğrular (biçim: ``billing/signature.py``)."""
     expected = IYZICO_SCHEME.compute(secret=secret_key, raw_body=raw_body)
-    if not hmac.compare_digest(provided, expected):
+    if not hmac.compare_digest(provided.encode(), expected.encode()):
         raise WebhookVerificationError("iyzico webhook imzası geçersiz.")
 
 

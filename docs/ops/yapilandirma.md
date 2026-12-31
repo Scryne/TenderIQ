@@ -53,6 +53,8 @@ açılışında fail-fast uygulayanlar:
 | `LLM_REGION` + `LLM_ALLOW_CROSS_BORDER` | yurt dışı bölge, izin bayrağı olmadan açılışı reddeder (ADR-0013) |
 | `BILLING_ENV=live` | ikinci onay bayrağı ister |
 | `EMAIL_PROVIDER=memory` | üretimde reddedilir |
+| `LLM_PROVIDER=none` / `recorded` | üretimde reddedilir: analiz hiç koşmaz ya da kayıtlı yanıt döner |
+| `INVITATION_RATE_LIMIT_PER_HOUR` | organizasyon başına saatlik davet sınırı (varsayılan 50) |
 | `RESEND_WEBHOOK_SECRET` | boşsa bounce webhook ucu 404 döner (kapalı kurulum) |
 | `OPS_METRICS_TOKEN` | boşsa `/ops/metrics` 404 döner |
 | `LLM_PRICING_PATH` | okunamazsa her kayıt `unknown_model` olur; tutar hesaplanamaz ve bu KAYITTA görünür |
@@ -65,6 +67,13 @@ açılışında fail-fast uygulayanlar:
 | `LLM_RESERVATION_TTL_SECONDS` | en uzun işten kısa olursa koşan iş rezervasyonunu kaybeder (tavan zayıflar) |
 | `LLM_BUDGET_SOFT_THRESHOLD` | uyarı eşiği; reddetme bundan değil sert tavandan gelir |
 | `STORAGE_SOFT_THRESHOLD` | depolama uyarı eşiği; ret bundan değil `Plan.storage_bytes`tan gelir |
+
+## Test ortamı
+
+| Değişken | Kural |
+|---|---|
+| `TENDERIQ_ENV_FILE` | Boş verilirse `.env` hiç okunmaz. Testler ve E2E bunu kendileri boşaltır; gerçek anahtarlar koşuya girmez |
+| `TEST_DATABASE_SERVER_URL` | Entegrasyon testleri Docker yerine bu sunucuda geçici veritabanı açar ve sonunda siler (`REDIS_URL` da verilmelidir) |
 
 ## Dağıtım öncesi kontrol listesi
 

@@ -25,6 +25,9 @@ Yeni ADR eklerken bir sonraki numarayı kullanın (`docs/adr/NNNN-kisa-baslik.md
 | [0010](0010-typed-api-contract.md) | Tip-güvenli API sözleşmesi (OpenAPI→TS) | Kabul edildi |
 | [0011](0011-ocr-engine.md) | OCR motoru: EasyOCR + CPU-önce kapasite yolu | Kabul edildi |
 | [0012](0012-hybrid-retrieval-rerank.md) | Hibrit getirim: pgvector + BM25 + RRF + reranker | Kabul edildi |
+| [0013](0013-kvkk-yurt-disi-aktarim.md) | KVKK md. 9: yurt dışına aktarımın dayanağı standart sözleşme | Kabul edildi |
+| [0014](0014-abonelik-yonetimi.md) | Abonelik sağlayıcı tarafında yönetilir, yetkilendirme bizde aynalanır | Kabul edildi |
+| [0015](0015-eposta-bastirma-listesi-kiraci-disi.md) | E-posta bastırma listesi kiracı dışıdır | Kabul edildi |
 
-> Sonraki set (ilgili fazlarda): 0006 zorunlu grounding, 0007 zero-retention LLM.
+> Yazılmamış numaralar: 0006 zorunlu grounding, 0007 zero-retention LLM.
 > Bkz. Geliştirme Planı §G.

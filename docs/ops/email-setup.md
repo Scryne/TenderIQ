@@ -49,7 +49,7 @@ opsiyonel bir iyileştirme değil, ürünün çalışma koşuludur.
    EMAIL_PROVIDER=resend
    RESEND_API_KEY=re_...
    EMAIL_FROM="TenderIQ <no-reply@<alan-adı>>"
-   RESEND_WEBHOOK_SECRET=$(openssl rand -hex 32)
+   RESEND_WEBHOOK_SECRET=whsec_...   # 6. adımda Resend'in ürettiği imza sırrı
    ```
 
    `EMAIL_FROM`taki alan adı **doğrulanmış alan adıyla aynı** olmalıdır; aksi
@@ -62,7 +62,8 @@ opsiyonel bir iyileştirme değil, ürünün çalışma koşuludur.
    Olay: email.bounced, email.complained
    ```
 
-   İmza sırrı `RESEND_WEBHOOK_SECRET` ile aynı olmalıdır. Sır boşken uç
+   Resend uç noktayı oluşturunca `whsec_` ile başlayan bir imza sırrı gösterir;
+   `RESEND_WEBHOOK_SECRET` tam olarak o değerdir (kendiniz üretmeyin). Sır boşken uç
    **404** döner — yapılandırılmamış bir kurulumda ucun varlığı bile sızmaz.
 
 ## Doğrulama (kurulumdan sonra)

@@ -145,6 +145,26 @@ export async function registerViaApi(
 }
 
 /**
+ * E-posta adresini gelen kutusundaki gerçek bağlantıyla doğrular.
+ *
+ * E2E yığını üretimdeki gibi `REQUIRE_VERIFIED_EMAIL=true` ile koşar; davet
+ * göndermek ve belge yüklemek doğrulanmış adres ister.
+ */
+export async function verifyEmailViaApi(
+  request: APIRequestContext,
+  apiBase: string,
+  identity: Identity,
+): Promise<void> {
+  const message = await waitForEmail(request, apiBase, {
+    to: identity.email,
+    kind: "verify_email",
+  });
+  const token = new URL(extractLink(message.text, "/verify-email")).searchParams.get("token");
+  const response = await request.post(`${apiBase}/api/v1/auth/verify-email`, { data: { token } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+/**
  * Oturumu kapatır — uygulamanın kendi yolundan (`DELETE /api/session`).
  *
  * Yalnızca çerezleri silmek daha kolay olurdu ama sunucudaki refresh-token

@@ -5,6 +5,7 @@ import {
   extractLink,
   newIdentity,
   submitRegistration,
+  verifyEmailViaApi,
   waitForEmail,
 } from "./support/stack";
 
@@ -39,6 +40,13 @@ test("yönetici davet eder → davetli katılır → panele girer", async ({
   const inviteEmail = page.getByLabel("E-posta", { exact: false });
   await expect(inviteEmail).toBeVisible();
   await inviteEmail.fill(invitee.email);
+  // Doğrulanmamış hesap davet gönderemez ve nedenini ekranda görür; adres
+  // korunur ki doğruladıktan sonra yeniden yazılmasın.
+  await page.getByRole("button", { name: "Davet et" }).click();
+  await expect(page.getByText(/e-posta adresinizi doğrulamanız gerekiyor/)).toBeVisible();
+  await expect(inviteEmail).toHaveValue(invitee.email);
+
+  await verifyEmailViaApi(request, apiBase, admin);
   await page.getByRole("button", { name: "Davet et" }).click();
   await expect(page.getByText("Davet gönderildi.")).toBeVisible();
 

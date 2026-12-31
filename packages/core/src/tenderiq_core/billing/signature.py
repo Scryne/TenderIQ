@@ -74,7 +74,8 @@ class WebhookSignatureScheme:
         ve yanıt süresi üzerinden imza bayt bayt tahmin edilebilir hâle gelir.
         """
         return hmac.compare_digest(
-            self.extract(headers), self.compute(secret=secret, raw_body=raw_body)
+            self.extract(headers).encode(),
+            self.compute(secret=secret, raw_body=raw_body).encode(),
         )
 
 

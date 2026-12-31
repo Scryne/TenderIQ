@@ -102,7 +102,7 @@ class FakeBillingProvider:
         expected = hmac.new(
             self.webhook_secret.encode("utf-8"), raw_body, hashlib.sha256
         ).hexdigest()
-        if not hmac.compare_digest(provided, expected):
+        if not hmac.compare_digest(provided.encode(), expected.encode()):
             raise WebhookVerificationError("Webhook imzası geçersiz.")
         return self.parse_webhook_payload(raw_body=raw_body)
 

@@ -29,6 +29,7 @@ Yapılandırma: `DATA_RETENTION_DAYS` (varsayılan **30 gün**).
 |---|---|---|---|
 | İhale projesi | `tender` | Silinene dek; silme sonrası 30 gün | Yumuşak → purge |
 | Yüklenen doküman (dosya) | Cloudflare R2 | İhale/doküman silinene dek; sonra 30 gün | Purge (R2 `delete_object`) |
+| Doğrulanan kopya | R2, `dogrulanmis/` anahtarı | Yükleme tamamlanınca işlenen tek kopya budur; süresi doküman ile aynı. İmzalı adresin süresi içinde sonradan yapılan bir yükleme, hiç işlenmeyen bir artık nesne bırakabilir | Purge; artıklar için kova yaşam döngüsü kuralı (bkz. açık uç 3) |
 | Doküman kaydı | `document` | İhale ile aynı | CASCADE (tender) veya doğrudan purge |
 | Ayrıştırılmış öğeler | `parsed_element` | Doküman ile aynı | CASCADE |
 | Chunk | `chunk` | Doküman ile aynı | CASCADE |
