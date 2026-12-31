@@ -114,7 +114,13 @@ class ExtractionRunner:
         chunk = contexts[item.source_index - 1]
         evidence = f"{chunk.section or ''}\n{chunk.text}"
         for field in _VALUE_FIELDS:
-            missing = unsupported_numbers(str(getattr(item, field, "")), evidence)
+            # Yalnız açıklama metni başka maddeye değinebilir; ad ve takvim değeri değil.
+            missing = unsupported_numbers(
+                str(getattr(item, field, "")),
+                evidence,
+                quote=item.source_quote,
+                elsewhere="\n".join(c.text for c in contexts) if field == "text" else "",
+            )
             if missing:
                 logger.warning(
                     "bulgu_sayisi_kaynakta_yok",

@@ -363,23 +363,18 @@ async def test_sahte_saglayici_operasyonlari_kaydeder() -> None:
     assert provider.calls_for("change_plan")[0].arguments["immediate"] is True
 
 
-@pytest.mark.parametrize("provider", ["fake", "iyzico", "manual"])
-def test_ascii_disi_imza_reddedilir_hata_firlatmaz(provider: str) -> None:
+def test_ascii_disi_imza_reddedilir_hata_firlatmaz() -> None:
     """`compare_digest` ASCII dışı `str` ile TypeError fırlatır; webhook ucu 500 dönerdi."""
-    from tenderiq_core.billing.fake import SIGNATURE_HEADER, FakeBillingProvider
+    from tenderiq_core.billing.fake import SIGNATURE_HEADER
     from tenderiq_core.billing.iyzico import verify_webhook_signature
     from tenderiq_core.billing.signature import SCHEMES
 
-    if provider == "manual":
-        scheme = SCHEMES["manual"]
-        assert not scheme.matches(
-            secret="sir", raw_body=b"{}", headers={"x-tenderiq-signature": "imzağ"}
-        )
-        return
     with pytest.raises(WebhookVerificationError):
-        if provider == "iyzico":
-            verify_webhook_signature(secret_key="sir", raw_body=b"{}", provided="imzağ")
-        else:
-            FakeBillingProvider(webhook_secret="sir").parse_webhook(
-                headers={SIGNATURE_HEADER: "imzağ"}, raw_body=b"{}"
-            )
+        verify_webhook_signature(secret_key="sir", raw_body=b"{}", provided="imzağ")
+    with pytest.raises(WebhookVerificationError):
+        FakeBillingProvider(webhook_secret="sir").parse_webhook(
+            headers={SIGNATURE_HEADER: "imzağ"}, raw_body=b"{}"
+        )
+    assert not SCHEMES["manual"].matches(
+        secret="sir", raw_body=b"{}", headers={"x-tenderiq-signature": "imzağ"}
+    )

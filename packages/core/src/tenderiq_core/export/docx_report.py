@@ -38,7 +38,9 @@ def build_docx_report(report: TenderReport, *, logo: bytes | None = None) -> byt
     meta.add_run(f"Firma: {report.organization}\n").bold = True
     meta.add_run(f"İhale: {report.tender_title}\n")
     meta.add_run(f"Oluşturma: {report.generated_at.strftime('%d.%m.%Y %H:%M')}\n")
-    meta.add_run("Bu rapor TenderIQ ile insan onaylı analizden üretilmiştir.").italic = True
+    meta.add_run(
+        "Bu rapor TenderIQ analizinden üretilmiştir; her satırın inceleme durumu tabloda yazar."
+    ).italic = True
 
     if report.warnings:
         doc.add_heading("Eksik kapsam", level=1)

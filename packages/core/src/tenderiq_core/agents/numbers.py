@@ -59,6 +59,16 @@ _MONTHS = (
 )
 _WORD_NUMBER_RE = re.compile(rf"\b({'|'.join(_TENS)})?\s?({'|'.join(_UNITS)})?")
 
+# Birimiyle okunan sayı: "%3", "binde 3", "150 (yüz elli) takvim günü".
+_PREFIX_UNIT_RE = re.compile(r"(%|yüzde|binde)\s*(\d+)")
+_SUFFIX_UNIT_RE = re.compile(
+    r"(\d{1,3}(?:\.\d{3})+(?!\d)|\d+)\s*(?:\([^)]{0,40}\)\s*)?(?:takvim\s+|iş\s+)?"
+    r"(gün|hafta|ay|yıl|saat|tl|lira|adet)"
+)
+
+# "%0,3" ile "binde 3" aynı orandır; model birini ötekine çevirebilir.
+_TENTH_PERCENT_RE = re.compile(r"(?:%|yüzde)\s*0,(\d)(?!\d)")
+
 # Mevzuat numaraları belge içeriği değil, genel atıftır: istem de bunları anar.
 _STATUTE_NUMBERS = frozenset({"4734", "4735"})
 
@@ -88,9 +98,42 @@ def _source_numbers(text: str) -> set[str]:
     return numbers
 
 
-def unsupported_numbers(claim: str, source: str) -> list[str]:
-    """``claim`` içinde geçip ``source``ta karşılığı olmayan sayılar (sıralı)."""
-    claimed = _digits(normalize_for_match(claim)) - _STATUTE_NUMBERS
-    if not claimed:
-        return []
-    return sorted(claimed - _source_numbers(source), key=int)
+def _numbers_with_units(text: str) -> set[tuple[str, str]]:
+    normalized = normalize_for_match(text)
+    pairs = {
+        (str(int(number)), "%" if unit == "yüzde" else unit)
+        for unit, number in _PREFIX_UNIT_RE.findall(normalized)
+    }
+    pairs.update(
+        (str(int(number.replace(".", ""))), "tl" if unit == "lira" else unit)
+        for number, unit in _SUFFIX_UNIT_RE.findall(normalized)
+    )
+    return pairs
+
+
+def unsupported_numbers(
+    claim: str, source: str, *, quote: str = "", elsewhere: str = ""
+) -> list[str]:
+    """``claim`` içinde geçip ``source``ta karşılığı olmayan sayılar (sıralı).
+
+    ``quote`` ve ``elsewhere`` verilirse bulgu, belgenin BAŞKA bir maddesine de
+    değinebilir ("150 gün geçerli teminat; teklif geçerliliği 120 gün"). Ek sayı ancak
+    (1) bulgu alıntının kendi sayısını taşıyorsa, (2) alıntıda aynı birimde olup
+    bulguda geçmeyen bir sayı yoksa ve (3) ek sayı aynı birimle ``elsewhere``de
+    geçiyorsa kabul edilir. "%3"ü "%6" diye aktaran bulgu (2)'ye takılır.
+    """
+    normalized_claim = normalize_for_match(claim)
+    normalized_source = normalize_for_match(source)
+    if "binde" in normalized_source or "‰" in normalized_source:
+        normalized_claim = _TENTH_PERCENT_RE.sub(r"binde \1", normalized_claim)
+    claimed = _digits(normalized_claim) - _STATUTE_NUMBERS
+    missing = claimed - _source_numbers(source)
+    if missing and elsewhere and claimed & _source_numbers(quote):
+        claim_pairs = _numbers_with_units(claim)
+        contradicted = {unit for _, unit in _numbers_with_units(quote) - claim_pairs}
+        allowed = _numbers_with_units(elsewhere)
+        for number in list(missing):
+            pairs = {pair for pair in claim_pairs if pair[0] == number}
+            if pairs and pairs <= allowed and not contradicted & {unit for _, unit in pairs}:
+                missing.discard(number)
+    return sorted(missing, key=int)

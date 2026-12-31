@@ -2,11 +2,22 @@
 
 > Envanter, sertifika değil. Ayrıntılı operasyon gerçeği ve tuzaklar: `docs/ops/DURUM.md`.
 
-**Ölçüm tarihi:** 2026-11-25 (yayına hazır turu; önceki 2026-11-16)
+**Ölçüm tarihi:** 2026-12-31 (kod denetimi; önceki 2026-11-25)
 
 **Yayına hazır karnesi (2026-11-25):** Kod ✅ · Ürün ✅ (CI'da E2E tarayıcı akışları + Lighthouse yeşil; analiz hattı 11-14'te
 arayüzden uçtan uca) · Ön yüz ✅ (vitrin: siniyor) · Belge ✅ · Kapı ✅ · Dış: şirket bilgisi, iyzico, Resend alan adı,
 hukuki metinler. Bundan sonra bulunan "v2 fikirleri"ne girer.
+
+## 2026-12-31: kod denetimi
+
+- Bulgular, kararlar ve ölçümler: `docs/denetim-2026-12-30.md`. Arayüz yeniden yazımı için: `docs/arayuz-islev-envanteri.md`.
+- **Başlıcaları:** işlenemeyen belge ya da gizlenen bulgu artık ihalede, panelde ve raporda uyarı veriyor; yüklenen dosya
+  doğrulamadan sonra değiştirilemiyor; davetle hesap ele geçirme, kota ve iş yarışları kapandı; hesap kapatma aboneliği iptal
+  ediyor; iyzico yenileme olayları ve Resend bounce bildirimleri artık okunuyor.
+- **Ölçüm:** 490 birim + 230 entegrasyon testi, 44 E2E, ruff, mypy, eslint, tsc, `next build`; `pnpm audit` 0.
+- **Açık (dışa bağlı):** pillow 13.0.0 CVE-2026-137940 (yama yok; CI'da "İşçi bağımlılık denetimi" kırmızı kalır); iyzico abonelik
+  modülü açılınca olay alan adları gerçek olayla doğrulanmalı; Resend webhook'u canlı denenmedi; `satis@tenderiq.local` yer tutucu.
+- Dağıtımda `RESEND_WEBHOOK_SECRET` Resend'in verdiği `whsec_…` değeri olmalı; Celery beat `requeue-stale-jobs`u da koşturmalı.
 
 ## 2026-11-25
 

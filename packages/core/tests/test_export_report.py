@@ -216,6 +216,8 @@ def test_eksik_kapsam_iki_bicimde_de_yazilir() -> None:
 
     document = Document(BytesIO(build_docx_report(report)))
     assert warning in [p.text for p in document.paragraphs]
+    # Rapora onay bekleyen bulgu da girebilir; belge kendini "insan onaylı" diye tanıtamaz.
+    assert not any("insan onaylı" in p.text for p in document.paragraphs)
 
     summary = load_workbook(BytesIO(build_xlsx_report(report)))["Özet"]
     assert warning in [cell.value for row in summary.iter_rows() for cell in row]
