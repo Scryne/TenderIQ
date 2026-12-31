@@ -37,6 +37,8 @@ from tenderiq_core.models import (
     Document,
     DocumentKind,
     DocumentStatus,
+    Job,
+    JobStatus,
     Membership,
     Organization,
     ParsedElement,
@@ -59,6 +61,11 @@ E2E_PASSWORD = "e2e-password-123"  # noqa: S105  (yalnız yerel E2E tohum parola
 E2E_ORG_NAME = "E2E Test Org"
 E2E_ORG_SLUG = "tiq-e2e"
 E2E_TENDER_TITLE = "E2E İnceleme İhalesi"
+# İzleyici rolü ve çalışma alanı değiştirme (e2e/roller-ve-eksik-analiz.spec.ts).
+E2E_VIEWER_EMAIL = "izleyici@tenderiq-e2e.com"
+E2E_SECOND_ORG_NAME = "E2E İkinci Org"
+E2E_SECOND_ORG_SLUG = "tiq-e2e-ikinci"
+E2E_PARTIAL_TENDER_TITLE = "E2E Eksik Analiz İhalesi"
 QUOTE = "Yüklenici tüm idari maddeleri eksiksiz karşılamak zorundadır."
 
 
@@ -198,10 +205,110 @@ def _seed_findings(
         return tender.id
 
 
+def _seed_viewer(factory: sessionmaker[Session], tenant_id: uuid.UUID) -> None:
+    """Ana organizasyonda izleyici, ikinci (boş) organizasyonda yönetici olan kullanıcı."""
+    with factory() as session, session.begin():
+        second = session.scalar(
+            select(Organization).where(Organization.slug == E2E_SECOND_ORG_SLUG)
+        )
+        if second is None:
+            second = Organization(name=E2E_SECOND_ORG_NAME, slug=E2E_SECOND_ORG_SLUG)
+            session.add(second)
+        viewer = session.scalar(select(User).where(User.email == E2E_VIEWER_EMAIL))
+        if viewer is None:
+            viewer = User(
+                email=E2E_VIEWER_EMAIL,
+                full_name="E2E İzleyici",
+                hashed_password=hash_password(E2E_PASSWORD),
+                email_verified=True,
+            )
+            session.add(viewer)
+        session.flush()
+        for organization_id, role in ((tenant_id, Role.VIEWER), (second.id, Role.ADMIN)):
+            exists = session.scalar(
+                select(Membership).where(
+                    Membership.user_id == viewer.id,
+                    Membership.organization_id == organization_id,
+                )
+            )
+            if exists is None:
+                session.add(
+                    Membership(user_id=viewer.id, organization_id=organization_id, role=role)
+                )
+                session.flush()
+
+
+def _seed_partial_tender(
+    factory: sessionmaker[Session], tenant_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Bir belgesi işlenmiş, bir belgesi işlenememiş, bir bulgusu kaynaksız ihale."""
+    with factory() as session, session.begin():
+        set_tenant_context_sync(session, tenant_id)
+        if session.scalar(select(Tender).where(Tender.title == E2E_PARTIAL_TENDER_TITLE)):
+            return
+        tender = Tender(
+            tenant_id=tenant_id,
+            title=E2E_PARTIAL_TENDER_TITLE,
+            status=TenderStatus.REVIEW_READY,
+            created_by=user_id,
+        )
+        session.add(tender)
+        session.flush()
+        documents: dict[str, Document] = {}
+        for filename, status, error in (
+            ("idari-tamam.docx", JobStatus.REVIEW_READY, None),
+            (
+                "teknik-bozuk.docx",
+                JobStatus.FAILED,
+                "Belge okunamadı; bozulmamış bir kopya yükleyin.",
+            ),
+        ):
+            document = Document(
+                tenant_id=tenant_id,
+                tender_id=tender.id,
+                filename=filename,
+                content_type=(
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                ),
+                storage_key=f"{tenant_id}/{tender.id}/{uuid.uuid4()}/{filename}",
+                kind=DocumentKind.OTHER,
+                status=DocumentStatus.UPLOADED,
+                size_bytes=2048,
+            )
+            session.add(document)
+            session.flush()
+            session.add(
+                Job(
+                    tenant_id=tenant_id,
+                    document_id=document.id,
+                    status=status,
+                    error_message=error,
+                )
+            )
+            documents[filename] = document
+        session.add(
+            Requirement(
+                tenant_id=tenant_id,
+                tender_id=tender.id,
+                document_id=documents["idari-tamam.docx"].id,
+                seq=0,
+                text="Kaynağı bulunamayan madde.",
+                kind=RequirementKind.TECHNICAL,
+                is_mandatory=True,
+                grounding_resolution=GroundingResolution.UNGROUNDED,
+                source_quote="Şartnamede geçmeyen bir alıntı.",
+            )
+        )
+
+
 def main() -> None:
     engine = create_sync_engine()
     factory = create_sync_session_factory(engine)
     tenant_id, user_id = _seed_identity(factory)
+    _seed_viewer(factory, tenant_id)
+    # Eksik ihale ÖNCE: liste en yeniden sıralı, CSP ve Lighthouse ilk ihaleyi
+    # açıyor ve onların PDF'li ihaleyi ölçmesi gerekiyor.
+    _seed_partial_tender(factory, tenant_id, user_id)
     tender_id = _seed_findings(factory, tenant_id, user_id)
     engine.dispose()
 

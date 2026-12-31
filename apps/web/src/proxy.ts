@@ -32,7 +32,7 @@ export function proxy(request: NextRequest): NextResponse {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
-    url.searchParams.set("next", pathname);
+    url.searchParams.set("next", pathname + request.nextUrl.search);
     return withSecurityHeaders(NextResponse.redirect(url), policy);
   }
   // `/login` BURADA yönlendirilmez. Proxy yalnız cookie'nin VARLIĞINI

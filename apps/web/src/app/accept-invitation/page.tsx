@@ -1,10 +1,11 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { toast } from "sonner";
 
 import { AuthNotice } from "@/components/auth/auth-layout";
 import { InlineError } from "@/components/states";
@@ -14,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 import { ROLE_LABELS } from "@/lib/tenders";
 
 function AcceptInvitation() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const token = useSearchParams().get("token");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
@@ -27,10 +30,13 @@ function AcceptInvitation() {
     enabled: token !== null,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/invitations/lookup", {
+      const { data, error, response } = await api.GET("/api/v1/invitations/lookup", {
         params: { query: { token: token as string } },
       });
-      if (error !== undefined) throw new Error("Davet geçersiz veya süresi dolmuş.");
+      // Yalnız 4xx "geçersiz davet"tir; kesintide bağlantıya geçersiz demek,
+      // kullanıcıyı gereksiz yere yeni davet istemeye yollardı.
+      if (error !== undefined && response.status < 500 && response.status !== 429) return null;
+      if (error !== undefined) throw new Error("Davet bilgisi alınamadı.");
       return data;
     },
   });
@@ -48,21 +54,41 @@ function AcceptInvitation() {
           password: accountExists ? undefined : password,
         }),
       });
-      if (!response.ok) throw new Error("Davet kabul edilemedi. Bağlantı geçersiz olabilir.");
-      return (await response.json()) as { account_created: boolean };
+      if (!response.ok) {
+        // Sunucu nedeni söyler: süresi dolmuş davet, eksik parola, oran sınırı.
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(
+          apiErrorMessage(body, "Davet kabul edilemedi. Bağlantı geçersiz olabilir."),
+        );
+      }
+      return (await response.json()) as { signed_in: boolean };
     },
     onSuccess: (result) => {
-      if (result.account_created) {
+      // Bu tarayıcıda başka bir oturumun önbelleği kalmış olabilir.
+      queryClient.clear();
+      if (result.signed_in) {
         router.push("/panel");
         router.refresh();
       } else {
         // Mevcut kullanıcı: otomatik giriş yok — üyelik eklendi, normal giriş yapmalı.
+        toast.success("Davet kabul edildi. Mevcut parolanızla giriş yapın.");
         router.push("/login");
       }
     },
   });
 
-  if (token === null || preview.isError) {
+  if (preview.isError) {
+    return (
+      <AuthNotice title="Organizasyona katıl">
+        <InlineError
+          message={userMessage(preview.error)}
+          onRetry={() => void preview.refetch()}
+        />
+      </AuthNotice>
+    );
+  }
+
+  if (token === null || preview.data === null) {
     return (
       <AuthNotice title="Davet bağlantısı geçersiz">
         <p>
@@ -107,7 +133,7 @@ function AcceptInvitation() {
           accept.mutate();
         }}
       >
-        {accept.isError && <InlineError message={accept.error.message} />}
+        {accept.isError && <InlineError message={userMessage(accept.error)} />}
 
         {accountExists ? (
           <p>

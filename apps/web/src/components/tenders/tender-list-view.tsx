@@ -198,7 +198,7 @@ export function TenderListView({
                     <TableCell className="max-w-0">
                       <Link
                         href={`/tenders/${tender.id}`}
-                        className="block min-w-0 focus-visible:outline-none"
+                        className="block min-w-0"
                       >
                         {/* UUID parçası gösterilmez: kullanıcıya hiçbir şey
                             söylemez ve ihale kayıt numarası zaten başlıkta. */}

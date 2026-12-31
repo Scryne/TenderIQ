@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 function ResetPassword() {
   const router = useRouter();
@@ -25,7 +26,9 @@ function ResetPassword() {
         body: { token, new_password: password },
       });
       if (error !== undefined) {
-        throw new Error("Bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı isteyin.");
+        throw new Error(
+          apiErrorMessage(error, "Parola güncellenemedi. Yeni bir bağlantı isteyin."),
+        );
       }
     },
     onSuccess: () => {
@@ -57,7 +60,14 @@ function ResetPassword() {
           submit.mutate();
         }}
       >
-        {submit.isError && <InlineError message={submit.error.message} />}
+        {submit.isError && (
+          <>
+            <InlineError message={userMessage(submit.error)} />
+            <Button asChild variant="secondary" className="w-full">
+              <Link href="/forgot-password">Yeni bağlantı iste</Link>
+            </Button>
+          </>
+        )}
         {token === null && !submit.isError && (
           <InlineError message="Sıfırlama bağlantısı eksik. E-postadaki bağlantıyı kullanın." />
         )}

@@ -9,6 +9,7 @@
 import { NextRequest } from "next/server";
 
 import { API_URL, REFRESH_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/server/backend";
+import { refreshSession, serviceUnavailable, type RefreshResult } from "@/lib/server/refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -42,28 +43,25 @@ function clearCookie(name: string): string {
   return `${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
 }
 
-/** Refresh token'la yeni access+refresh alır; başarısızsa null. */
-async function tryRefresh(
-  refreshToken: string,
-): Promise<{ access: string; refresh: string } | null> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      cache: "no-store",
-    });
-  } catch {
-    return null;
+/**
+ * Hedef adresi kurar; yol `/api/v1` altında kalmıyorsa null.
+ *
+ * Segmentler çözülmüş ya da kodlanmış gelebilir. `..` ve gizlenmiş `/` proxy'yi
+ * dışarı açık olmaması gereken uçlara (`/readyz`, `/_test/inbox`) taşırdı.
+ */
+function backendUrl(path: string[]): URL | null {
+  const segments: string[] = [];
+  for (const raw of path) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    if (segment === "" || segment === "." || segment === ".." || /[\\/]/.test(segment)) return null;
+    segments.push(encodeURIComponent(segment));
   }
-  if (!response.ok) return null;
-  const payload: unknown = await response.json().catch(() => null);
-  const tokens = payload as { access_token?: string; refresh_token?: string | null };
-  if (typeof tokens.access_token !== "string" || typeof tokens.refresh_token !== "string") {
-    return null;
-  }
-  return { access: tokens.access_token, refresh: tokens.refresh_token };
+  return new URL(`${API_URL}/api/v1/${segments.join("/")}`);
 }
 
 async function proxy(
@@ -71,7 +69,13 @@ async function proxy(
   { params }: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
   const { path } = await params;
-  const target = new URL(`${API_URL}/api/v1/${path.join("/")}`);
+  const target = backendUrl(path);
+  if (target === null) {
+    return Response.json(
+      { error: { code: "not_found", message: "Kaynak bulunamadı." } },
+      { status: 404 },
+    );
+  }
   target.search = request.nextUrl.search;
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
@@ -79,27 +83,32 @@ async function proxy(
   // küçüktür — büyük dosyalar R2'ye imzalı URL ile doğrudan gider, proxy'den değil).
   const requestBody = hasBody ? await request.arrayBuffer() : undefined;
 
-  const accessToken = request.cookies.get(SESSION_COOKIE)?.value;
-  let backendResponse = await fetch(target, {
-    method: request.method,
-    headers: buildHeaders(request, accessToken),
-    body: requestBody,
-    cache: "no-store",
-  });
+  const send = (token: string | undefined): Promise<Response> =>
+    fetch(target, {
+      method: request.method,
+      headers: buildHeaders(request, token),
+      body: requestBody,
+      cache: "no-store",
+    });
+
+  let backendResponse: Response;
+  let refreshed: RefreshResult | null = null;
+  try {
+    backendResponse = await send(request.cookies.get(SESSION_COOKIE)?.value);
+  } catch {
+    return serviceUnavailable();
+  }
 
   // 401 → erişim token'ı süresi dolmuş olabilir: refresh token'la sessizce yenile.
-  let rotated: { access: string; refresh: string } | null = null;
   if (backendResponse.status === 401) {
     const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
     if (refreshToken !== undefined) {
-      rotated = await tryRefresh(refreshToken);
-      if (rotated !== null) {
-        backendResponse = await fetch(target, {
-          method: request.method,
-          headers: buildHeaders(request, rotated.access),
-          body: requestBody,
-          cache: "no-store",
-        });
+      refreshed = await refreshSession(refreshToken);
+      // Kimlik servisi yanıt vermiyor: oturum geçersiz DEĞİL, cookie'ler durur.
+      if (refreshed.status === "unavailable") return serviceUnavailable(503);
+      if (refreshed.status === "ok") {
+        // Yeniden deneme düşse de yeni token'lar yazılmalı: eskisi artık kullanılmış.
+        backendResponse = await send(refreshed.access).catch(() => serviceUnavailable());
       }
     }
   }
@@ -111,10 +120,10 @@ async function proxy(
   responseHeaders.delete("content-length");
   responseHeaders.delete("transfer-encoding");
 
-  if (rotated !== null) {
+  if (refreshed?.status === "ok") {
     // Yenilenen token'lar cookie'lere yazılır (rotasyon: her ikisi de değişir).
-    responseHeaders.append("set-cookie", setCookie(SESSION_COOKIE, rotated.access));
-    responseHeaders.append("set-cookie", setCookie(REFRESH_COOKIE, rotated.refresh));
+    responseHeaders.append("set-cookie", setCookie(SESSION_COOKIE, refreshed.access));
+    responseHeaders.append("set-cookie", setCookie(REFRESH_COOKIE, refreshed.refresh));
   } else if (backendResponse.status === 401) {
     // Yenilenemedi (refresh yok/geçersiz): oturum cookie'leri temizlenir; aksi
     // hâlde proxy (cookie var sanıp) /login ↔ /tenders döngüsü kurar.

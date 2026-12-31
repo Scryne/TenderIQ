@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Building2, LogOut, Mail } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -13,22 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { useMe, useSessionActions } from "@/lib/session";
 import { ROLE_LABELS } from "@/lib/tenders";
 import { cn } from "@/lib/utils";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 export function AccountSection() {
-  const router = useRouter();
+  const { switchOrg, logout } = useSessionActions();
   const [switchingId, setSwitchingId] = useState<string | null>(null);
-
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/auth/me");
-      if (error !== undefined) throw new Error("Oturum bilgisi alınamadı.");
-      return data;
-    },
-  });
+  const me = useMe();
 
   const memberships = useQuery({
     queryKey: ["memberships"],
@@ -42,34 +34,18 @@ export function AccountSection() {
   const resend = useMutation({
     mutationFn: async () => {
       const { error } = await api.POST("/api/v1/auth/resend-verification");
-      if (error !== undefined) throw new Error("Doğrulama bağlantısı gönderilemedi.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "Doğrulama bağlantısı gönderilemedi."));
+      }
     },
     onSuccess: () => toast.success("Doğrulama bağlantısı e-postanıza gönderildi."),
     onError: (error: Error) => toast.error(userMessage(error)),
   });
 
-  async function switchOrg(organizationId: string) {
+  async function handleSwitch(organizationId: string) {
     setSwitchingId(organizationId);
-    try {
-      const response = await fetch("/api/session/switch-org", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ organization_id: organizationId }),
-      });
-      if (!response.ok) throw new Error();
-      toast.success("Çalışma alanı değiştirildi.");
-      router.refresh();
-    } catch {
-      toast.error("Çalışma alanı değiştirilemedi.");
-    } finally {
-      setSwitchingId(null);
-    }
-  }
-
-  async function logout() {
-    await fetch("/api/session", { method: "DELETE" });
-    router.push("/login");
-    router.refresh();
+    await switchOrg(organizationId);
+    setSwitchingId(null);
   }
 
   return (
@@ -162,7 +138,7 @@ export function AccountSection() {
                   size="sm"
                   loading={switchingId === membership.organization_id}
                   disabled={switchingId !== null}
-                  onClick={() => void switchOrg(membership.organization_id)}
+                  onClick={() => void handleSwitch(membership.organization_id)}
                 >
                   Bu alana geç
                 </Button>

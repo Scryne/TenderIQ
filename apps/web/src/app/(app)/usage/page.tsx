@@ -17,7 +17,8 @@ import { api } from "@/lib/api";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import { SUBSCRIPTION_STATUS } from "@/lib/tenders";
 import { cn } from "@/lib/utils";
-import { userMessage } from "@/lib/errors";
+import { paymentPageUrl } from "@/lib/checkout";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 /** Plan limiti: sayı mono (§6.5 tabular), "Sınırsız" gövde fontunda (§6.2 mono rolü sayıdır). */
 function LimitValue({ limit }: { limit: number | null }) {
@@ -74,12 +75,19 @@ export default function UsagePage() {
   const checkout = useMutation({
     mutationFn: async (plan: "free" | "pro" | "enterprise") => {
       const { data, error } = await api.POST("/api/v1/billing/checkout", { body: { plan } });
-      if (error !== undefined) throw new Error("Plan değiştirilemedi. Bir kez daha deneyin.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "Plan değiştirilemedi. Bir kez daha deneyin."));
+      }
       return { ...data, plan };
     },
     onSuccess: (result) => {
       if (result.checkout_url != null) {
-        window.location.href = result.checkout_url;
+        const url = paymentPageUrl(result.checkout_url);
+        if (url === null) {
+          toast.error("Ödeme sayfası açılamadı; planınız değişmedi ve tahsilat yapılmadı.");
+          return;
+        }
+        window.location.href = url;
         return;
       }
       // Düşürme dönem sonunda uygulanır (/sartlar §3): "güncellendi" demek

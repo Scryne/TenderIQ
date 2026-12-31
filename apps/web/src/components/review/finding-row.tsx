@@ -53,6 +53,7 @@ export function FindingRow({
   checked,
   onCheckedChange,
   actions,
+  canWrite = true,
 }: {
   title: string;
   page: number;
@@ -66,6 +67,8 @@ export function FindingRow({
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   actions: RowActions;
+  /** İzleyici rolünde karar düğmeleri çizilmez; yorum ve geçmiş okunur kalır. */
+  canWrite?: boolean;
 }) {
   const meta = REVIEW_STATUS[reviewStatus];
   const settled = reviewStatus === "approved" || reviewStatus === "edited";
@@ -85,17 +88,20 @@ export function FindingRow({
       )}
     >
       <div className="flex items-start gap-2.5 p-3.5">
-        <Checkbox
-          className="mt-0.5 shrink-0"
-          checked={checked}
-          onCheckedChange={(value) => onCheckedChange(value === true)}
-          aria-label={`Bulguyu seç: ${title}`}
-        />
+        {canWrite && (
+          <Checkbox
+            className="mt-0.5 shrink-0"
+            checked={checked}
+            onCheckedChange={(value) => onCheckedChange(value === true)}
+            aria-label={`Bulguyu seç: ${title}`}
+          />
+        )}
 
         <button
           type="button"
           onClick={onSelect}
-          className="min-w-0 flex-1 text-left focus-visible:outline-none"
+          aria-pressed={selected}
+          className="min-w-0 flex-1 text-left"
         >
           <EvidenceRail tone={railTone}>
             <p
@@ -123,7 +129,7 @@ export function FindingRow({
             selected && "opacity-100",
           )}
         >
-          {!settled && (
+          {canWrite && !settled && (
             <Button
               size="icon-xs"
               variant="ghost"
@@ -135,7 +141,7 @@ export function FindingRow({
               <Check strokeWidth={2.5} />
             </Button>
           )}
-          {!rejected && (
+          {canWrite && !rejected && (
             <Button
               size="icon-xs"
               variant="ghost"
@@ -159,15 +165,17 @@ export function FindingRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={actions.onEdit}>
-                <Pencil strokeWidth={1.75} /> Düzelt
-              </DropdownMenuItem>
-              {reviewStatus !== "pending" && (
+              {canWrite && (
+                <DropdownMenuItem onClick={actions.onEdit}>
+                  <Pencil strokeWidth={1.75} /> Düzelt
+                </DropdownMenuItem>
+              )}
+              {canWrite && reviewStatus !== "pending" && (
                 <DropdownMenuItem onClick={actions.onReset}>
                   <Undo2 strokeWidth={1.75} /> İncelemeyi geri al
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
+              {canWrite && <DropdownMenuSeparator />}
               <DropdownMenuItem onClick={actions.onComments}>
                 <MessageSquare strokeWidth={1.75} /> Yorumlar
               </DropdownMenuItem>

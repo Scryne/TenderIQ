@@ -7,6 +7,7 @@ import { PanelView, type PanelData } from "@/components/panel/panel-view";
 import { PageHeader } from "@/components/shell/page-header";
 import { NewTenderDialog } from "@/components/tenders/new-tender-dialog";
 import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
 
 /**
  * Panel verisi TEK uçtan gelir (`GET /api/v1/panel`).
@@ -26,12 +27,18 @@ const EMPTY: PanelData = {
   periodEnd: null,
   deadlines: [],
   exposures: [],
+  exposuresTotal: 0,
+  exposureTenders: 0,
+  incompleteTenders: 0,
+  unassessedTenders: 0,
   inProgress: [],
 };
 
 export default function PanelPage() {
   const panel = useQuery({
     queryKey: ["panel"],
+    // Panel "bittiğinde burada belirir" der; süren analiz varken kendisi tazelenir.
+    refetchInterval: (query) => ((query.state.data?.tenders.analyzing ?? 0) > 0 ? 15_000 : false),
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/panel");
       if (error !== undefined) throw new Error("Panel verisi yüklenemedi.");
@@ -75,6 +82,10 @@ export default function PanelPage() {
         page: item.page,
         section: item.section,
       })),
+      exposuresTotal: body.exposures_total,
+      exposureTenders: body.exposure_tenders,
+      incompleteTenders: body.incomplete_tenders,
+      unassessedTenders: body.unassessed_tenders,
       inProgress: body.in_progress.map((item) => ({ id: item.id, title: item.title })),
     };
   }, [panel.data]);
@@ -88,8 +99,8 @@ export default function PanelPage() {
       />
       <PanelView
         data={data}
-        state={panel.isPending ? "loading" : panel.isError ? "error" : "ready"}
-        errorMessage={panel.error?.message}
+        state={panel.data !== undefined ? "ready" : panel.isPending ? "loading" : "error"}
+        errorMessage={panel.error === null ? undefined : userMessage(panel.error)}
         onRetry={() => void panel.refetch()}
         newTenderAction={<NewTenderDialog />}
       />

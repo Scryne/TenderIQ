@@ -3,10 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileQuestion } from "lucide-react";
 import Link from "next/link";
-import { use, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/states";
+import { AnalysisNotice } from "@/components/tenders/analysis-notice";
 import { DeleteTenderDialog } from "@/components/tenders/delete-tender-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +18,8 @@ import {
 } from "@/components/tenders/tender-detail-view";
 import { api } from "@/lib/api";
 import { useTenderStream } from "@/lib/tender-stream";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
+import { useCanWrite } from "@/lib/session";
 
 const EXTENSION_CONTENT_TYPES: Record<string, string> = {
   pdf: "application/pdf",
@@ -26,20 +28,19 @@ const EXTENSION_CONTENT_TYPES: Record<string, string> = {
 };
 
 function resolveContentType(file: File): string {
-  if (file.type !== "") return file.type;
+  // Uzantı önce: tarayıcının `file.type` değeri işletim sistemi kaydından gelir ve
+  // Office kurulu olmayan makinede yanlış ya da boş olabilir.
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_CONTENT_TYPES[extension] ?? "application/octet-stream";
 }
 
-/** Backend hata zarfındaki mesajı çıkarır; yoksa verilen genel mesaja düşer. */
-function apiErrorMessage(error: unknown, fallback: string): string {
-  const message = (error as { error?: { message?: string } } | undefined)?.error?.message;
-  return typeof message === "string" && message.length > 0 ? message : fallback;
-}
+/** Sunucudaki tavanla aynı (`MAX_UPLOAD_SIZE_BYTES`); 100 MB'ı yükledikten sonra değil önce söyler. */
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 export default function TenderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: tenderId } = use(params);
   const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<string>("technical");
   const { snapshot, connected } = useTenderStream(tenderId);
@@ -74,7 +75,9 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       const { error } = await api.POST("/api/v1/jobs/{job_id}/retry", {
         params: { path: { job_id: jobId } },
       });
-      if (error !== undefined) throw new Error("İşleme yeniden başlatılamadı.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "İşleme yeniden başlatılamadı."));
+      }
     },
     onSuccess: () => {
       toast.success("İşleme yeniden başlatıldı.");
@@ -86,6 +89,13 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
   const upload = useMutation({
     mutationFn: async (file: File) => {
       const contentType = resolveContentType(file);
+      if (contentType === "application/octet-stream") {
+        throw new Error("Bu dosya türü desteklenmiyor. PDF, DOCX veya XLSX yükleyin.");
+      }
+      if (file.size === 0) throw new Error("Dosya boş. Bozulmamış bir kopya yükleyin.");
+      if (file.size > MAX_UPLOAD_BYTES) {
+        throw new Error("Dosya 100 MB sınırını aşıyor. Dosyayı bölüp ayrı ayrı yükleyin.");
+      }
 
       // 1) Doküman kaydı + imzalı yükleme URL'i (Idempotency-Key ile).
       const created = await api.POST("/api/v1/tenders/{tender_id}/documents", {
@@ -160,6 +170,24 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
 
   const reviewReady = rows.some((row) => row.job?.status === "review_ready");
 
+  // Canlı akış iş durumunu taşır; bir belge bitince bulgu listeleri eskir.
+  const finished = rows.filter((row) => row.job?.status === "review_ready").length;
+  useEffect(() => {
+    if (finished === 0) return;
+    for (const key of [
+      "requirements",
+      "deliverables",
+      "risks",
+      "timeline",
+      "compliance",
+      "analysis",
+    ]) {
+      void queryClient.invalidateQueries({ queryKey: [key, tenderId] });
+    }
+    void queryClient.invalidateQueries({ queryKey: ["tenders"] });
+    void queryClient.invalidateQueries({ queryKey: ["panel"] });
+  }, [finished, queryClient, tenderId]);
+
   if (tender.data === null) {
     return (
       <EmptyState
@@ -183,7 +211,7 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       documentsState={
         documents.isPending && snapshot === null
           ? "loading"
-          : documents.isError
+          : documents.isError && snapshot === null
             ? "error"
             : "ready"
       }
@@ -192,26 +220,35 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       connected={connected}
       reviewHref={`/tenders/${tenderId}/review`}
       reviewReady={reviewReady}
+      notice={reviewReady ? <AnalysisNotice tenderId={tenderId} className="mb-4" /> : undefined}
       deleteAction={
         <DeleteTenderDialog tenderId={tenderId} title={tender.data?.title ?? "Bu ihale"} />
       }
-      onRetryJob={(jobId) => retryJob.mutate(jobId)}
+      onRetryJob={canWrite ? (jobId) => retryJob.mutate(jobId) : undefined}
       retryingJobId={retryJob.isPending ? retryJob.variables : null}
       uploader={
+        !canWrite ? (
+          <SideNote title="İzleyici">
+            Rolünüz bulguları görmeye izin verir; belge yüklemek için yöneticinizden üye rolü
+            isteyin.
+          </SideNote>
+        ) : (
         <>
           <UploadCard
             kind={kind}
             onKindChange={setKind}
             onSubmit={(file) => upload.mutate(file)}
             pending={upload.isPending}
-            error={upload.isError ? upload.error.message : null}
+            error={upload.isError ? userMessage(upload.error) : null}
             fileInputRef={fileInputRef}
           />
           <SideNote title="İpucu">
-            Teknik ve idari şartnameyi ayrı ayrı yükleyin. Zeyilname varsa onu da ekleyin —
-            uygunluk analizi en güncel maddeyi esas alır.
+            Teknik ve idari şartnameyi ayrı ayrı yükleyin. Zeyilname varsa onu da ekleyin; her
+            belge ayrı analiz edilir, zeyilnamenin değiştirdiği maddeyi incelemede siz
+            karşılaştırın.
           </SideNote>
         </>
+        )
       }
     />
   );

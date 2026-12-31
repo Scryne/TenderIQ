@@ -72,6 +72,10 @@ const MOCK_PANEL: PanelData = {
       section: "4.3.1",
     },
   ],
+  exposuresTotal: 2,
+  exposureTenders: 1,
+  incompleteTenders: 0,
+  unassessedTenders: 0,
   inProgress: [
     { id: "t2", title: "2026/119023 — Kurum içi yazılım geliştirme hizmet alımı" },
   ],

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { MailPlus, ShieldCheck, UserCog, Users } from "lucide-react";
 
 import { AccountSection } from "@/components/settings/account-section";
@@ -8,10 +7,11 @@ import { DataRightsSection } from "@/components/settings/data-rights-section";
 import { InvitationsSection } from "@/components/settings/invitations-section";
 import { MembersSection } from "@/components/settings/members-section";
 import { PageHeader } from "@/components/shell/page-header";
-import { ForbiddenState } from "@/components/states";
+import { ErrorState, ForbiddenState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
+import { useMe } from "@/lib/session";
 
 /**
  * Ayarlar — DESIGN.md §9.7.
@@ -21,14 +21,7 @@ import { api } from "@/lib/api";
  * kaydeden toggle ile kart altı kaydet butonu karıştırılmaz.
  */
 export default function SettingsPage() {
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/auth/me");
-      if (error !== undefined) throw new Error("Oturum bilgisi alınamadı.");
-      return data;
-    },
-  });
+  const me = useMe();
 
   const isAdmin = me.data?.role === "admin";
 
@@ -44,6 +37,14 @@ export default function SettingsPage() {
           <Skeleton className="h-9 w-64" />
           <Skeleton className="h-48 w-full" />
         </div>
+      )}
+
+      {me.isError && (
+        <ErrorState
+          title="Ayarlar yüklenemedi"
+          description={userMessage(me.error)}
+          onRetry={() => void me.refetch()}
+        />
       )}
 
       {me.data !== undefined && (

@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -35,6 +35,7 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
+import { useMe, useSessionActions } from "@/lib/session";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { cn } from "@/lib/utils";
 
@@ -497,16 +498,8 @@ export function ShellFrame({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/auth/me");
-      if (error !== undefined) throw new Error("Oturum bilgisi alınamadı.");
-      return data;
-    },
-  });
+  const { switchOrg, logout } = useSessionActions();
+  const me = useMe();
 
   const memberships = useQuery({
     queryKey: ["memberships"],
@@ -516,21 +509,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       return data;
     },
   });
-
-  async function logout() {
-    await fetch("/api/session", { method: "DELETE" });
-    router.push("/login");
-    router.refresh();
-  }
-
-  async function switchOrg(organizationId: string) {
-    const response = await fetch("/api/session/switch-org", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ organization_id: organizationId }),
-    });
-    if (response.ok) router.refresh();
-  }
 
   const user: ShellUser | null =
     me.data === undefined

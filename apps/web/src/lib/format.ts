@@ -22,7 +22,7 @@ const LOCALE = "tr-TR";
  * çıktısı ve Türkiye dışından açılan tarayıcı ona hizalanır.
  *
  * Kapsam: API'den gelen ANLAR (ISO zaman damgası). Şartnameden ayrıştırılan
- * takvim günleri (`parseTrDate`, `daysUntil`) saat diliminden bağımsız yerel
+ * takvim günleri (panelin `due_date` alanı) saat diliminden bağımsız yerel
  * gün olarak kalır — onları bir dilime çevirmek günü kaydırabilir.
  */
 export const TIME_ZONE = "Europe/Istanbul";
@@ -175,75 +175,42 @@ export function formatRelative(value: string | number | Date, now: Date = new Da
   return formatDate(value);
 }
 
+const todayParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+
+/** Bir anın İstanbul'daki takvim günü (UTC gece yarısı olarak, fark almak için). */
+function istanbulDay(moment: Date): number {
+  const parts = Object.fromEntries(
+    todayParts.formatToParts(moment).map((part) => [part.type, Number(part.value)]),
+  );
+  return Date.UTC(parts.year, parts.month - 1, parts.day);
+}
+
 /**
  * Son teklif tarihine kalan gün — ihale alanının en kritik sayısı.
  * Negatif = geçmiş. Takvim günü farkı (saat farkı değil) üzerinden hesaplanır;
  * "yarın saat 09:00" ile "bugün 23:00" arasındaki fark 1 gün görünmelidir.
+ *
+ * `target` şartnamedeki takvim günüdür (yerel gece yarısı); "bugün" ise
+ * İstanbul'un günüdür — sunucu panel sıralamasında aynı günü kullanır. Tarayıcı
+ * dilimi alınsaydı yurt dışındaki kullanıcı kalan süreyi bir gün fazla görürdü.
  */
-export function daysUntil(value: string | number | Date, now: Date = new Date()): number {
-  const target = toDate(value);
-  const a = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
-  const b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.round((a - b) / 86_400_000);
+export function daysUntil(target: Date, now: Date = new Date()): number {
+  const day = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
+  return Math.round((day - istanbulDay(now)) / 86_400_000);
 }
 
 /** `3 gün kaldı` · `bugün` · `2 gün geçti` — eksiz kalıp (Ek B.3). */
-export function formatDeadline(value: string | number | Date, now: Date = new Date()): string {
+export function formatDeadline(value: Date, now: Date = new Date()): string {
   const days = daysUntil(value, now);
   if (days === 0) return "bugün";
   if (days === 1) return "yarın";
   if (days > 0) return `${number.format(days)} gün kaldı`;
   return `${number.format(Math.abs(days))} gün geçti`;
-}
-
-const TR_MONTHS: Record<string, number> = {
-  ocak: 0,
-  şubat: 1,
-  subat: 1,
-  mart: 2,
-  nisan: 3,
-  mayıs: 4,
-  mayis: 4,
-  haziran: 5,
-  temmuz: 6,
-  ağustos: 7,
-  agustos: 7,
-  eylül: 8,
-  eylul: 8,
-  ekim: 9,
-  kasım: 10,
-  kasim: 10,
-  aralık: 11,
-  aralik: 11,
-};
-
-/**
- * Şartnameden ÇIKARILMIŞ serbest metin tarihini en iyi çabayla ayrıştırır.
- *
- * `TimelineEventResponse.value_text` yapılandırılmış bir tarih değil, dokümandan
- * alınmış metindir ("15.08.2026", "15/08/2026", "15 Ağustos 2026 saat 10:00").
- * Ayrıştırılamayan metin için `null` döner ve arayüz ham metni gösterir —
- * uydurulmuş bir tarihe göre "3 gün kaldı" yazmak, bu üründe en pahalı hata
- * türüdür (§13.4: sahte içerik yok).
- */
-export function parseTrDate(text: string): Date | null {
-  const trimmed = text.trim();
-
-  const numeric = /(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/.exec(trimmed);
-  if (numeric !== null) {
-    const [, d, m, y] = numeric;
-    const date = new Date(Number(y), Number(m) - 1, Number(d));
-    return date.getMonth() === Number(m) - 1 ? date : null;
-  }
-
-  const named = /(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)\s+(\d{4})/.exec(trimmed);
-  if (named !== null) {
-    const [, d, monthWord, y] = named;
-    const month = TR_MONTHS[monthWord.toLocaleLowerCase("tr-TR")];
-    if (month !== undefined) return new Date(Number(y), month, Number(d));
-  }
-
-  return null;
 }
 
 /**

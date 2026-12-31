@@ -51,6 +51,7 @@ export function TenderDetailView({
   reviewReady,
   uploader,
   deleteAction,
+  notice,
   onRetryJob,
   retryingJobId,
 }: {
@@ -65,6 +66,8 @@ export function TenderDetailView({
   uploader: ReactNode;
   /** İhaleyi silme eylemi (sayfa enjekte eder; katalog önizlemesinde boş kalır). */
   deleteAction?: ReactNode;
+  /** Analizin eksik kaldığı yerler (sayfa enjekte eder). */
+  notice?: ReactNode;
   onRetryJob?: (jobId: string) => void;
   retryingJobId?: string | null;
 }) {
@@ -99,6 +102,8 @@ export function TenderDetailView({
           </div>
         }
       />
+
+      {notice}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -292,7 +297,7 @@ export function UploadCard({
               </SelectContent>
             </Select>
             <p className="text-xs text-ink-3">
-              Tür, çıkarım ajanlarının hangi bulguları arayacağını belirler.
+              Belge listesinde ve veri dökümünde görünür; analizin kapsamını değiştirmez.
             </p>
           </div>
 

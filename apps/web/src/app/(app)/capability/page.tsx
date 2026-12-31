@@ -17,12 +17,16 @@ import type { components } from "@tenderiq/api-client";
 
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
+import { useCanWrite } from "@/lib/session";
 
 /** Bir uygunluk analizinin anlamlı olması için beklenen en az beyan uzunluğu. */
 const MIN_USEFUL_LENGTH = 200;
 
 type CapabilityProfile = components["schemas"]["CapabilityProfileResponse"];
+
+/** Sunucu sözleşmesi: `content: Field(max_length=100_000)`. */
+const MAX_LENGTH = 100_000;
 
 /** İlk beyan için başlık iskeleti: boş sayfa yerine neyin yazılacağını gösterir. */
 const STARTER = [
@@ -35,6 +39,7 @@ const STARTER = [
 
 export default function CapabilityProfilePage() {
   const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
   // Kullanıcının düzenlemesi; `null` = henüz dokunulmadı, sunucudaki içerik gösterilir.
   // Form içeriği bir efektle state'e KOPYALANMAZ, render sırasında türetilir: kopya
   // her veri gelişinde ek bir render tetikliyor, düzenleme başladıktan sonra gelen
@@ -59,7 +64,9 @@ export default function CapabilityProfilePage() {
   const save = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/capability-profile", { body: { content } });
-      if (error !== undefined) throw new Error("Profil kaydedilemedi. Bir kez daha deneyin.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "Profil kaydedilemedi. Bir kez daha deneyin."));
+      }
       return data;
     },
     onSuccess: (saved) => {
@@ -84,7 +91,7 @@ export default function CapabilityProfilePage() {
         title="Yetkinlik profili"
         description="Uygunluk analizi, şartname gereksinimlerini bu beyanla karşılaştırır."
         meta={
-          defined ? (
+          profile.data === undefined ? undefined : defined ? (
             <Badge tone="success" dot>
               Tanımlı
             </Badge>
@@ -101,7 +108,8 @@ export default function CapabilityProfilePage() {
       <div className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
         <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
         <p className="text-sm text-ink-2">
-          Bu beyan boşken inceleme ekranındaki <span className="font-medium text-ink-1">Uygunluk</span>{" "}
+          Uygunluk, belge işlenirken kayıtlı olan beyana göre değerlendirilir; daha önce işlenmiş
+          belgeler sonradan yazılan beyanla yeniden değerlendirilmez. Bu beyan boşken inceleme ekranındaki <span className="font-medium text-ink-1">Uygunluk</span>{" "}
           sekmesi sonuç üretemez. Ne kadar somut yazarsanız — sertifika numarası, referans proje
           adı, kadro sayısı — karşılanmayan maddeler o kadar isabetli çıkar.
         </p>
@@ -126,9 +134,11 @@ export default function CapabilityProfilePage() {
               title="Henüz yetkinlik profili yok"
               description="Uygunluk sekmesi bu beyan olmadan sonuç üretmez. Başlıklarla başlayıp kendi bilgilerinizi yazın."
               action={
-                <Button variant="secondary" onClick={() => setDraft(STARTER)}>
-                  Başlıklarla başla
-                </Button>
+                canWrite ? (
+                  <Button variant="secondary" onClick={() => setDraft(STARTER)}>
+                    Başlıklarla başla
+                  </Button>
+                ) : undefined
               }
               className="mb-2"
             />
@@ -140,6 +150,10 @@ export default function CapabilityProfilePage() {
               id="capability-content"
               value={content}
               onChange={(event) => setDraft(event.target.value)}
+              // Mevcut beyan okunamadıysa boş alan gösterilir; o hâldeyken yazmak
+              // ve kaydetmek kayıtlı beyanı silerdi.
+              readOnly={!canWrite || profile.isError}
+              maxLength={MAX_LENGTH}
               placeholder={
                 "12 yıllık kamu BT entegratörüyüz. ISO 9001 ve ISO 27001 belgelerimiz güncel.\n" +
                 "45 kişilik yazılım ekibi: Java, .NET, PostgreSQL, Kubernetes.\n" +
@@ -151,7 +165,7 @@ export default function CapabilityProfilePage() {
           )}
           {profile.isError && (
             <InlineError
-              message={profile.error.message}
+              message={userMessage(profile.error)}
               onRetry={() => void profile.refetch()}
             />
           )}
@@ -170,13 +184,17 @@ export default function CapabilityProfilePage() {
         </CardContent>
         <CardFooter className="justify-end">
           {dirty && <span className="mr-auto text-xs text-warning">Kaydedilmemiş değişiklik var</span>}
-          <Button
-            onClick={() => save.mutate()}
-            loading={save.isPending}
-            disabled={trimmed === "" || !dirty}
-          >
-            Profili kaydet
-          </Button>
+          {canWrite ? (
+            <Button
+              onClick={() => save.mutate()}
+              loading={save.isPending}
+              disabled={trimmed === "" || !dirty || profile.isError}
+            >
+              Profili kaydet
+            </Button>
+          ) : (
+            <p className="text-xs text-ink-3">İzleyici rolü beyanı değiştiremez.</p>
+          )}
         </CardFooter>
       </Card>
     </div>

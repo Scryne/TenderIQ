@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,6 +10,7 @@ import { InlineError } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { userMessage } from "@/lib/errors";
 import { isValidSlug, slugify } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,7 @@ function Required() {
  */
 function RegisterForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [orgName, setOrgName] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugInput, setSlugInput] = useState("");
@@ -123,6 +125,8 @@ function RegisterForm() {
         setUndeliverable(true);
         return;
       }
+      // Önceki oturumun önbelleği yeni hesaba görünmesin.
+      queryClient.clear();
       router.push(signedIn ? "/panel" : "/login");
       router.refresh();
     },
@@ -141,8 +145,9 @@ function RegisterForm() {
             yapılmıyor.
           </p>
           <p>
-            Adresi yazarken bir yazım hatası olmuş olabilir. Giriş yapıp hesap ayarlarınızdan
-            e-posta adresinizi güncelleyin; yeni adres için doğrulama hemen gönderilir.
+            Adres doğruysa giriş yapıp Ayarlar&apos;dan doğrulama bağlantısını yeniden isteyin.
+            Adresi yanlış yazdıysanız doğru adresle yeni bir hesap açın; bu hesaptaki kısa ad
+            kullanımda kalacağı için farklı bir kısa ad seçmeniz gerekir.
           </p>
           <Link href="/login" className={cn(buttonVariants(), "self-start")}>
             Giriş yap
@@ -221,7 +226,7 @@ function RegisterForm() {
         }}
       >
         {/* Hata form ÜSTÜNDE tek blok, alan altında değil (§9.6). */}
-        {register.isError && <InlineError message={register.error.message} />}
+        {register.isError && <InlineError message={userMessage(register.error)} />}
 
         <p className="text-xs text-ink-3">
           <Required /> işaretli alanlar zorunludur.

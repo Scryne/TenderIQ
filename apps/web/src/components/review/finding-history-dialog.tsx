@@ -4,6 +4,7 @@
 
 import { History } from "lucide-react";
 
+import { InlineError } from "@/components/states";
 import { useFindingHistory } from "@/components/review/use-finding-review";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import {
   TIMELINE_KIND_LABELS,
   type FindingKind,
 } from "@/lib/findings";
+import { userMessage } from "@/lib/errors";
 import { formatDateTimeMedium } from "@/lib/format";
 
 export type HistoryTarget = { kind: FindingKind; findingId: string; title: string };
@@ -93,7 +95,10 @@ export function FindingHistoryDialog({
                 <Skeleton className="h-12 w-full" />
               </>
             ) : history.isError ? (
-              <p className="text-sm text-danger">{history.error.message}</p>
+              <InlineError
+                message={userMessage(history.error)}
+                onRetry={() => void history.refetch()}
+              />
             ) : (history.data?.length ?? 0) === 0 ? (
               <p className="rounded-lg border border-dashed p-4 text-sm text-ink-3">
                 Henüz inceleme kaydı yok — bulgu çıkarımdan geldiği hâliyle duruyor.

@@ -16,11 +16,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  // XFF olduğu gibi geçirilir (bkz. /api/v1 proxy'si): davet ucu da IP başına sınırlıdır.
+  const headers = new Headers({ "content-type": "application/json" });
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor !== null) headers.set("x-forwarded-for", forwardedFor);
+
   let backendResponse: Response;
   try {
     backendResponse = await fetch(`${API_URL}/api/v1/invitations/accept`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
       body: JSON.stringify(body),
       cache: "no-store",
     });
@@ -47,6 +52,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.json({
     ok: true,
     account_created: result.account_created ?? false,
+    // Hesap önceden vardı ama parolası şimdi belirlendiyse de oturum açılır.
+    signed_in: typeof result.tokens?.access_token === "string",
   });
   // Yeni hesap: otomatik giriş token'ları httpOnly cookie'lere yazılır.
   if (result.tokens != null && typeof result.tokens.access_token === "string") {

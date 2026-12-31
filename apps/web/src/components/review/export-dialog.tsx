@@ -20,6 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { userMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type ExportFormat = "docx" | "xlsx";
@@ -53,7 +54,7 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
       toast.success("Rapor indirildi.");
       setOpen(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Rapor üretilemedi.");
+      toast.error(userMessage(error, "Rapor üretilemedi."));
     } finally {
       setBusy(false);
     }
@@ -86,6 +87,8 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
                   key={option.value}
                   className={cn(
                     "flex cursor-pointer items-center gap-3 rounded-sm border px-3.5 py-3 transition-colors duration-[120ms]",
+                    // Radyo görsel olarak gizli; klavye odağı kartta görünmeli.
+                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink-1",
                     selected
                       ? "border-accent bg-surface-2"
                       : "border-border hover:border-border-strong hover:bg-surface-2",

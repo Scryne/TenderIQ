@@ -20,6 +20,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
+import { useCanWrite } from "@/lib/session";
 
 /**
  * İhale silme — yıkıcı eylem, onay ister.
@@ -39,6 +41,7 @@ export function DeleteTenderDialog({
   /** Geri alma penceresi (sunucudaki DATA_RETENTION_DAYS ile aynı olmalı). */
   retentionDays?: number;
 }) {
+  const canWrite = useCanWrite();
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -61,11 +64,14 @@ export function DeleteTenderDialog({
           label: "Geri al",
           onClick: () => {
             void (async () => {
-              const { error } = await api.POST("/api/v1/tenders/{tender_id}/restore", {
-                params: { path: { tender_id: tenderId } },
-              });
-              if (error !== undefined) {
-                toast.error("Geri alınamadı.");
+              const restored = await api
+                .POST("/api/v1/tenders/{tender_id}/restore", {
+                  params: { path: { tender_id: tenderId } },
+                })
+                .then(({ error }) => error === undefined)
+                .catch(() => false);
+              if (!restored) {
+                toast.error("İhale geri alınamadı. Bir kez daha deneyin.");
                 return;
               }
               void queryClient.invalidateQueries({ queryKey: ["tenders"] });
@@ -79,6 +85,8 @@ export function DeleteTenderDialog({
       router.push("/tenders");
     },
   });
+
+  if (!canWrite) return null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -102,7 +110,7 @@ export function DeleteTenderDialog({
             dosyalarıyla birlikte <span className="font-medium text-ink-1">kalıcı olarak</span>{" "}
             silinir ve geri getirilemez.
           </p>
-          {remove.isError && <InlineError message={remove.error.message} />}
+          {remove.isError && <InlineError message={userMessage(remove.error)} />}
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>

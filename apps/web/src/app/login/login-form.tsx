@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -10,9 +10,12 @@ import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { userMessage } from "@/lib/errors";
+import { safeNextPath } from "@/lib/next-path";
 
 export function LoginForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,10 +41,9 @@ export function LoginForm() {
       }
     },
     onSuccess: () => {
-      const next = searchParams.get("next");
-      // Yalnızca site-içi yollar: "//evil.com" gibi protokol-göreli URL'ler dışarı kaçırır.
-      const isInternal = next !== null && next.startsWith("/") && !next.startsWith("//");
-      router.push(isInternal ? next : "/panel");
+      // Önceki oturumun önbelleği yeni kullanıcıya görünmesin.
+      queryClient.clear();
+      router.push(safeNextPath(searchParams.get("next")));
       router.refresh();
     },
   });
@@ -71,7 +73,7 @@ export function LoginForm() {
         }}
       >
         {/* Hata form ÜSTÜNDE tek blok, alan altında değil (§9.6). */}
-        {login.isError && <InlineError message={login.error.message} />}
+        {login.isError && <InlineError message={userMessage(login.error)} />}
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">E-posta</Label>

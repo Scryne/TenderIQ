@@ -9,6 +9,7 @@ import {
   useAddFindingComment,
   useFindingComments,
 } from "@/components/review/use-finding-review";
+import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +21,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { userMessage } from "@/lib/errors";
 import type { FindingKind } from "@/lib/findings";
 import { formatDateTimeMedium } from "@/lib/format";
 
@@ -28,13 +30,22 @@ export type CommentsTarget = { kind: FindingKind; findingId: string; title: stri
 export function FindingCommentsDialog({
   target,
   onClose,
+  canWrite = true,
 }: {
   target: CommentsTarget | null;
+  canWrite?: boolean;
   onClose: () => void;
 }) {
   const comments = useFindingComments(target?.kind ?? "requirement", target?.findingId ?? null);
   const addComment = useAddFindingComment();
   const [draft, setDraft] = useState("");
+  // Taslak bulguya aittir: başka bulgu açılınca oraya gönderilmemeli.
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  const findingId = target?.findingId ?? null;
+  if (findingId !== null && findingId !== draftFor) {
+    setDraftFor(findingId);
+    setDraft("");
+  }
 
   function submit() {
     const body = draft.trim();
@@ -64,10 +75,13 @@ export function FindingCommentsDialog({
                 <Skeleton className="h-14 w-full" />
               </>
             ) : comments.isError ? (
-              <p className="text-sm text-danger">{comments.error.message}</p>
+              <InlineError
+                message={userMessage(comments.error)}
+                onRetry={() => void comments.refetch()}
+              />
             ) : (comments.data?.length ?? 0) === 0 ? (
               <p className="rounded-lg border border-dashed p-4 text-sm text-ink-3">
-                Henüz yorum yok. İlk notu siz düşün.
+                Henüz yorum yok.
               </p>
             ) : (
               comments.data?.map((comment) => (
@@ -84,8 +98,10 @@ export function FindingCommentsDialog({
           </div>
         </ScrollArea>
 
+        {canWrite && (
         <div className="grid gap-2">
           <Textarea
+            aria-label="Yeni yorum"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Ekip için not düşün…"
@@ -102,6 +118,7 @@ export function FindingCommentsDialog({
             </Button>
           </div>
         </div>
+        )}
       </DialogContent>
     </Dialog>
   );

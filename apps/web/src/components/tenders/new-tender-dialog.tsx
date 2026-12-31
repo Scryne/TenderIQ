@@ -21,6 +21,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
+import { useCanWrite } from "@/lib/session";
 
 /** Yeni ihale projesi — DESIGN.md §8.6 form alanı + §8.7 modal sözleşmesi. */
 export function NewTenderDialog({
@@ -30,22 +32,29 @@ export function NewTenderDialog({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
   const [title, setTitle] = useState("");
   const [open, setOpen] = useState(false);
 
   const create = useMutation({
     mutationFn: async () => {
-      const { data, error } = await api.POST("/api/v1/tenders", { body: { title } });
-      if (error !== undefined) throw new Error("İhale oluşturulamadı. Bir kez daha deneyin.");
+      const { data, error } = await api.POST("/api/v1/tenders", { body: { title: title.trim() } });
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "İhale oluşturulamadı. Bir kez daha deneyin."));
+      }
       return data;
     },
     onSuccess: (tender) => {
       setTitle("");
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["tenders"] });
+      void queryClient.invalidateQueries({ queryKey: ["panel"] });
       router.push(`/tenders/${tender.id}`);
     },
   });
+
+  // İzleyici ihale açamaz; sunucu 403 verir.
+  if (!canWrite) return null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -59,7 +68,7 @@ export function NewTenderDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            create.mutate();
+            if (title.trim() !== "") create.mutate();
           }}
         >
           <DialogHeader>
@@ -87,7 +96,7 @@ export function NewTenderDialog({
               İhale kayıt numarası ve konusu — listede bu adla görünür.
             </p>
             {create.isError && (
-              <InlineError message={create.error.message} className="mt-2" />
+              <InlineError message={userMessage(create.error)} className="mt-2" />
             )}
           </DialogBody>
           <DialogFooter>

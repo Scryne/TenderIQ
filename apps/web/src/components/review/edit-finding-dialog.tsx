@@ -5,7 +5,7 @@
  * Yalnız gerçekten değişen alanlar PATCH'e gider; hiç değişiklik yoksa uyarılır.
  */
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { EditVariables } from "@/components/review/use-finding-review";
@@ -63,11 +63,14 @@ function FieldSelect({
   options: Record<string, string | { label: string }>;
   onChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
     <div className="grid gap-1.5">
-      <Label className="text-[13px]">{label}</Label>
+      <Label htmlFor={id} className="text-[13px]">
+        {label}
+      </Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger size="sm" className="w-full">
+        <SelectTrigger id={id} size="sm" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -93,13 +96,16 @@ function TextField({
   onChange: (value: string) => void;
   multiline?: boolean;
 }) {
+  const id = useId();
   return (
     <div className="grid gap-1.5">
-      <Label className="text-[13px]">{label}</Label>
+      <Label htmlFor={id} className="text-[13px]">
+        {label}
+      </Label>
       {multiline ? (
-        <Textarea value={value} onChange={(e) => onChange(e.target.value)} rows={4} />
+        <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={4} />
       ) : (
-        <Input value={value} onChange={(e) => onChange(e.target.value)} />
+        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} />
       )}
     </div>
   );
@@ -133,8 +139,14 @@ function changedFields<T extends Record<string, unknown>>(
   return changes as Partial<T>;
 }
 
-function EditForm({ target, onSubmit, onClose }: {
+function EditForm({
+  target,
+  pending,
+  onSubmit,
+  onClose,
+}: {
   target: EditTarget;
+  pending: boolean;
   onSubmit: SubmitEdit;
   onClose: () => void;
 }) {
@@ -224,7 +236,6 @@ function EditForm({ target, onSubmit, onClose }: {
       id: target.finding.id,
       fields,
     } as EditVariables);
-    onClose();
   }
 
   let body: ReactNode;
@@ -304,10 +315,10 @@ function EditForm({ target, onSubmit, onClose }: {
     <>
       <div className="grid gap-4 py-2">{body}</div>
       <DialogFooter>
-        <Button variant="secondary" size="sm" onClick={onClose}>
+        <Button variant="secondary" size="sm" onClick={onClose} disabled={pending}>
           Vazgeç
         </Button>
-        <Button size="sm" onClick={submit}>
+        <Button size="sm" onClick={submit} loading={pending}>
           Düzeltmeyi kaydet
         </Button>
       </DialogFooter>
@@ -317,10 +328,12 @@ function EditForm({ target, onSubmit, onClose }: {
 
 export function EditFindingDialog({
   target,
+  pending = false,
   onClose,
   onSubmit,
 }: {
   target: EditTarget | null;
+  pending?: boolean;
   onClose: () => void;
   onSubmit: SubmitEdit;
 }) {
@@ -335,7 +348,13 @@ export function EditFindingDialog({
           </DialogDescription>
         </DialogHeader>
         {target !== null && (
-          <EditForm key={target.finding.id} target={target} onSubmit={onSubmit} onClose={onClose} />
+          <EditForm
+            key={target.finding.id}
+            target={target}
+            pending={pending}
+            onSubmit={onSubmit}
+            onClose={onClose}
+          />
         )}
       </DialogContent>
     </Dialog>

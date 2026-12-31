@@ -14,13 +14,14 @@ import type { ReactNode } from "react";
 
 import { EvidenceRail, SourceRef } from "@/components/evidence";
 import { MetricCard, Meter } from "@/components/metric";
+import { Notice } from "@/components/notice";
 import { SectionHeader } from "@/components/shell/page-header";
 import { CardGridSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatDeadline, formatNumber } from "@/lib/format";
+import { daysUntil, formatDate, formatDeadline, formatNumber } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,12 @@ export type PanelData = {
   periodEnd: string | null;
   deadlines: DeadlineItem[];
   exposures: ExposureItem[];
+  /** Kesilmemiş toplam; `exposures` sunucuda sınırlanır. */
+  exposuresTotal: number;
+  exposureTenders: number;
+  /** İncelemeye hazır ama belgesi işlenememiş / uygunluğu bakılmamış ihaleler. */
+  incompleteTenders: number;
+  unassessedTenders: number;
   inProgress: { id: string; title: string }[];
 };
 
@@ -123,6 +130,14 @@ export function PanelView({
     );
   }
 
+  const unknown =
+    data.reviewReady === 0 || data.incompleteTenders > 0 || data.unassessedTenders > 0;
+  const gaps = [
+    data.incompleteTenders > 0 &&
+      `${formatNumber(data.incompleteTenders)} ihalede en az bir belge işlenemedi`,
+    data.unassessedTenders > 0 &&
+      `${formatNumber(data.unassessedTenders)} ihalede uygunluk değerlendirilmedi (belge işlenirken yetkinlik profili tanımlı değildi)`,
+  ].filter((gap): gap is string => gap !== false);
   const quotaPrimary = data.quota[0];
   const quotaPercent =
     quotaPrimary === undefined || quotaPrimary.limit === null || quotaPrimary.limit === 0
@@ -135,14 +150,20 @@ export function PanelView({
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
         <MetricCard
           label="ELEME RİSKİ"
-          value={formatNumber(data.exposures.length)}
+          value={formatNumber(data.exposuresTotal)}
           unit="madde"
-          tone={data.exposures.length > 0 ? "danger" : "success"}
+          // Yeşil yalnız gerçekten bakılmış ve temiz çıkmışsa: işlenemeyen belge ya
+          // da değerlendirilmemiş uygunluk "risk yok" demek değildir.
+          tone={data.exposuresTotal > 0 ? "danger" : unknown ? "warning" : "success"}
           icon={ShieldAlert}
           qualifier={
-            data.exposures.length === 0
-              ? "Açık madde yok"
-              : `${formatNumber(new Set(data.exposures.map((item) => item.tenderId)).size)} ihalede`
+            data.exposuresTotal > 0
+              ? `${formatNumber(data.exposureTenders)} ihalede`
+              : data.reviewReady === 0
+                ? "İncelenmiş ihale yok"
+                : unknown
+                  ? "Analiz eksik"
+                  : "Açık madde yok"
           }
         />
         <MetricCard
@@ -191,12 +212,23 @@ export function PanelView({
               title="Eleme riski taşıyan maddeler"
               description="Karşılanmayan gereksinimler ve yüksek riskli sözleşme maddeleri — her biri kaynağıyla."
             />
+            {gaps.length > 0 && (
+              <Notice tone="warning" className="mb-3">
+                Bu liste eksik olabilir: {gaps.join("; ")}.
+              </Notice>
+            )}
             <Card>
               {data.exposures.length === 0 ? (
                 <CardContent className="py-10 text-center">
-                  <p className="text-sm font-medium text-ink-1">Açık eleme riski yok</p>
+                  <p className="text-sm font-medium text-ink-1">
+                    {unknown ? "Eleme riski henüz bilinmiyor" : "Açık eleme riski yok"}
+                  </p>
                   <p className="mt-1 text-sm text-ink-2">
-                    İncelenen ihalelerde karşılanmayan zorunlu madde bulunmuyor.
+                    {data.reviewReady === 0
+                      ? "Analizi biten bir ihale olduğunda maddeler burada görünür."
+                      : unknown
+                        ? "Analizi tamamlanan bölümlerde madde çıkmadı; eksik kalan kısımları elle kontrol edin."
+                        : "İncelenen ihalelerde karşılanmayan gereksinim ya da yüksek riskli madde bulunmuyor."}
                   </p>
                 </CardContent>
               ) : (
@@ -224,10 +256,10 @@ export function PanelView({
                   ))}
                 </ul>
               )}
-              {data.exposures.length > 6 && (
+              {data.exposuresTotal > 6 && (
                 <div className="border-t border-border px-5 py-2.5">
                   <p className="text-xs text-ink-3">
-                    {formatNumber(data.exposures.length - 6)} madde daha var — ilgili ihalenin
+                    {formatNumber(data.exposuresTotal - 6)} madde daha var — ilgili ihalenin
                     inceleme ekranından görün.
                   </p>
                 </div>
@@ -355,7 +387,7 @@ function DateBlock({ date }: { date: Date | null }) {
 /** Kalan süre rozeti — renk yöne değil ANLAMA bağlı (§8.21): yaklaşan = kötü. */
 function DeadlineBadge({ date }: { date: Date }) {
   const now = useNow();
-  const days = Math.round((date.getTime() - now.getTime()) / 86_400_000);
+  const days = daysUntil(date, now);
   const tone = days < 0 ? "neutral" : days <= 3 ? "danger" : days <= 10 ? "warning" : "neutral";
   return (
     <Badge tone={tone} className={cn("shrink-0", tone === "danger" && "gap-1")}>

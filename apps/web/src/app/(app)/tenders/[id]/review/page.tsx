@@ -8,6 +8,7 @@ import { use, useMemo, useState, type ReactNode } from "react";
 import { EvidenceQuote } from "@/components/evidence";
 import { FilterChip, ToggleChip } from "@/components/filters";
 import { EditFindingDialog, type EditTarget } from "@/components/review/edit-finding-dialog";
+import { AnalysisNotice, useTenderAnalysis } from "@/components/tenders/analysis-notice";
 import { ExportDialog } from "@/components/review/export-dialog";
 import { FindingRow, ReviewProgress, type RailTone } from "@/components/review/finding-row";
 import {
@@ -35,6 +36,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
+import { useCanWrite } from "@/lib/session";
 import {
   CATEGORY_LABELS,
   CATEGORY_TO_KIND,
@@ -144,6 +147,8 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
   const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(null);
 
   const { act, edit, bulk } = useFindingReview(tenderId);
+  const canWrite = useCanWrite();
+  const analysis = useTenderAnalysis(tenderId);
 
   const tender = useQuery({
     queryKey: ["tender", tenderId],
@@ -294,6 +299,9 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
     (row) => row.review !== undefined && row.review.status !== "pending",
   ).length;
 
+  // Seçim yalnız GÖRÜNEN satırlara uygulanır: filtre değişince gizlenen bir bulgu,
+  // kullanıcı görmeden onaylanmamalı.
+  const selectedIds = filteredRows.filter((row) => checked.has(row.id)).map((row) => row.id);
   const allVisibleChecked =
     filteredRows.length > 0 && filteredRows.every((row) => checked.has(row.id));
   const filtersDirty = kindFilter !== "all" || reviewFilter !== "all" || mandatoryOnly;
@@ -308,7 +316,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
   }
 
   function bulkAct(action: "approve" | "reject") {
-    bulk.mutate({ category, ids: [...checked], action }, { onSettled: () => setChecked(new Set()) });
+    bulk.mutate({ category, ids: selectedIds, action }, { onSuccess: () => setChecked(new Set()) });
   }
 
   function rowFor(finding: AnyFinding, title: string, tags: ReactNode, railTone: RailTone) {
@@ -326,6 +334,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
         // Sigorta: API bayat kod servis ederse review alanı gelmez — sayfa
         // çökmesin, bulgu "onay bekliyor" görünsün.
         reviewStatus={finding.review?.status ?? "pending"}
+        canWrite={canWrite}
         checked={checked.has(finding.id)}
         onCheckedChange={(value) => toggleChecked(finding.id, value)}
         actions={{
@@ -343,7 +352,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
   function renderList(): ReactNode {
     if (active.isPending) return <FindingListSkeleton />;
     if (active.isError) {
-      return <InlineError message={active.error.message} onRetry={() => void active.refetch()} />;
+      return <InlineError message={userMessage(active.error)} onRetry={() => void active.refetch()} />;
     }
     if (allRows.length === 0) {
       return (
@@ -354,8 +363,10 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
           </p>
           <p className="mt-1 text-sm text-ink-2">
             {category === "compliance"
-              ? "Uygunluk analizi için yetkinlik profilinizin tanımlı olması gerekir."
-              : "Bu şartnamede bu türden bir madde bulunamadı."}
+              ? "Uygunluk, belge işlenirken tanımlı olan yetkinlik profiline göre çıkarılır. Profili sonradan yazdıysanız belgeyi yeniden yükleyin."
+              : analysis.data?.complete === true
+                ? "Bu şartnamede bu türden bir madde bulunamadı."
+                : "İşlenen bölümlerde bu türden bir madde bulunamadı; analiz eksiksiz olmadığı için şartnameyi elle de kontrol edin."}
           </p>
         </div>
       );
@@ -441,14 +452,18 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
             {tender.data?.title ?? "İhale"}
           </h1>
           <p className="mt-1 text-sm text-ink-2">
-            Her bulguyu kaynağında doğrulayın: onaylayın, düzeltin ya da reddedin.
+            {canWrite
+              ? "Her bulguyu kaynağında doğrulayın: onaylayın, düzeltin ya da reddedin."
+              : "Bulguları kaynağıyla birlikte inceleyin. İzleyici rolü onaylayamaz ve düzeltemez."}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-4">
           <ReviewProgress decided={decided} total={allRows.length} />
-          <ExportDialog tenderId={tenderId} />
+          {canWrite && <ExportDialog tenderId={tenderId} />}
         </div>
       </div>
+
+      <AnalysisNotice tenderId={tenderId} className="mb-4 shrink-0" />
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
         {/* ── Sol bölme: bulgu listesi ───────────────────────────────────── */}
@@ -503,10 +518,10 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
             </div>
 
             {/* Toplu seçim araç çubuğu YERİNDE değişir, yeni bar açılmaz (§9.3). */}
-            {checked.size > 0 ? (
+            {selectedIds.length > 0 ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-sm bg-accent px-3 py-2">
                 <span className="text-sm font-medium text-ink-on-accent">
-                  {checked.size} bulgu seçili
+                  {selectedIds.length} bulgu seçili
                 </span>
                 <div className="flex items-center gap-1">
                   <Button
@@ -537,6 +552,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
                 </div>
               </div>
             ) : (
+              canWrite &&
               filteredRows.length > 0 && (
                 <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-xs text-ink-3">
                   <Checkbox
@@ -592,16 +608,32 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
                 </SelectContent>
               </Select>
             ) : (
-              <span className="text-sm text-ink-3">Önizlenebilir PDF yok</span>
+              <span className="text-sm text-ink-3">
+                {documents.isPending
+                  ? "Dokümanlar yükleniyor…"
+                  : documents.isError
+                    ? "Doküman listesi alınamadı"
+                    : "Önizlenebilir PDF yok"}
+              </span>
             )}
           </div>
 
+          {documents.isError && (
+            <InlineError
+              className="m-4"
+              message={userMessage(documents.error)}
+              onRetry={() => void documents.refetch()}
+            />
+          )}
+
           {/* Konumsuz format (DOCX/XLSX): sayfa yok ama ALINTI var — kırmızı
               çizgi gereği kaynak yine de gösterilir. */}
-          {selection !== null && !selectedDocIsPdf && (
+          {selection !== null && (!selectedDocIsPdf || selection.bbox === null) && (
             <div className="border-b border-border p-4">
               <p className="mb-2.5 text-xs text-ink-3">
-                Bu doküman türünde sayfa görüntüsü yok. Şartnamedeki alıntı:
+                {selectedDocIsPdf
+                  ? "Maddenin sayfadaki konumu belirlenemedi. Şartnamedeki alıntı:"
+                  : "Bu doküman türünde sayfa görüntüsü yok. Şartnamedeki alıntı:"}
               </p>
               <EvidenceQuote
                 quote={selection.quote}
@@ -627,7 +659,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
             ) : activeDocIsPdf === true && documentFile.isError ? (
               <InlineError
                 className="m-4"
-                message={documentFile.error.message}
+                message={userMessage(documentFile.error)}
                 onRetry={() => void documentFile.refetch()}
               />
             ) : (
@@ -648,9 +680,14 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
       <EditFindingDialog
         target={editTarget}
         onClose={() => setEditTarget(null)}
-        onSubmit={(variables) => edit.mutate(variables)}
+        pending={edit.isPending}
+        // Pencere yalnız kayıt başarılıysa kapanır; hata hâlinde yazılan metin kalır.
+        onSubmit={(variables) => edit.mutate(variables, { onSuccess: () => setEditTarget(null) })}
       />
-      <FindingCommentsDialog target={commentsTarget} onClose={() => setCommentsTarget(null)} />
+      <FindingCommentsDialog
+        target={commentsTarget}
+        canWrite={canWrite}
+        onClose={() => setCommentsTarget(null)} />
       <FindingHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} />
     </div>
   );

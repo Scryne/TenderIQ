@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, ShieldAlert } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -23,7 +22,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
+import { useSessionActions } from "@/lib/session";
 
 /**
  * KVKK veri sahibi hakları: verinin kopyasını alma (md. 11) ve hesabı kapatma (md. 7).
@@ -33,7 +33,7 @@ import { userMessage } from "@/lib/errors";
  * Kapatma, sayfanın en altında ve tek yıkıcı öğe olarak konumlanır.
  */
 export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
-  const router = useRouter();
+  const { logout } = useSessionActions();
   const [confirmSlug, setConfirmSlug] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -76,7 +76,11 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
         body: { confirm_slug: confirmSlug },
       });
       if (error !== undefined) {
-        throw new Error("Hesap kapatılamadı. Kısa adı doğru yazdığınızdan emin olun.");
+        // Sunucu nedeni ayırır (kısa ad, bekleyen abonelik iptali); hepsine "kısa
+        // adı kontrol edin" demek kullanıcıyı yanlış yere bakmaya gönderirdi.
+        throw new Error(
+          apiErrorMessage(error, "Hesap kapatılamadı. Kısa adı doğru yazdığınızdan emin olun."),
+        );
       }
       return data;
     },
@@ -85,7 +89,7 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
       toast.success("Hesap kapatıldı.", {
         description: `Veriler ${data.purge_after_days} gün sonra kalıcı olarak silinecek.`,
       });
-      router.push("/login");
+      void logout();
     },
   });
 
@@ -157,7 +161,13 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
                       autoComplete="off"
                     />
                   </div>
-                  {closeAccount.isError && <InlineError message={closeAccount.error.message} />}
+                  {memberships.isError && (
+                    <InlineError
+                      message="Kısa ad alınamadı."
+                      onRetry={() => void memberships.refetch()}
+                    />
+                  )}
+                  {closeAccount.isError && <InlineError message={userMessage(closeAccount.error)} />}
                 </DialogBody>
                 <DialogFooter>
                   <DialogClose asChild>
@@ -168,7 +178,11 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
                   <Button
                     variant="danger"
                     onClick={() => closeAccount.mutate()}
-                    disabled={closeAccount.isPending || confirmSlug !== organizationSlug}
+                    disabled={
+                      closeAccount.isPending ||
+                      organizationSlug === "" ||
+                      confirmSlug !== organizationSlug
+                    }
                   >
                     {closeAccount.isPending ? "Kapatılıyor…" : "Hesabı kalıcı olarak kapat"}
                   </Button>

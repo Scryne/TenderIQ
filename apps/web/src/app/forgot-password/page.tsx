@@ -6,18 +6,26 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { AuthLayout } from "@/components/auth/auth-layout";
+import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
 
   const submit = useMutation({
     mutationFn: async () => {
-      // Yanıt her zaman 204 (kullanıcı numaralandırma sızmaz).
-      await api.POST("/api/v1/auth/forgot-password", { body: { email } });
+      // Adres kayıtlı olmasa da 204 döner (kullanıcı numaralandırma sızmaz). Hata
+      // yalnız oran sınırı ya da kesintidir ve yutulursa "gönderildi" yalanı olur.
+      const { error } = await api.POST("/api/v1/auth/forgot-password", { body: { email } });
+      if (error !== undefined) {
+        throw new Error(
+          apiErrorMessage(error, "Bağlantı gönderilemedi. Biraz sonra yeniden deneyin."),
+        );
+      }
     },
   });
 
@@ -59,6 +67,7 @@ export default function ForgotPasswordPage() {
           submit.mutate();
         }}
       >
+        {submit.isError && <InlineError message={userMessage(submit.error)} />}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">E-posta</Label>
           <Input

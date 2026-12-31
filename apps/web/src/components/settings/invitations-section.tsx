@@ -100,8 +100,8 @@ export function InvitationsSection() {
         <CardHeader className="block">
           <CardTitle as="h2">Yeni davet</CardTitle>
           <CardDescription>
-            Davet edilen kişi e-postadaki bağlantıyla hesabını kendisi kurar. Bağlantı 7 gün
-            geçerlidir.
+            Davet edilen kişi e-postadaki bağlantıyla hesabını kendisi kurar. Bağlantının
+            son geçerlilik tarihi aşağıdaki listede görünür.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-0">

@@ -123,6 +123,10 @@ const MOCK_PANEL: PanelData = {
       section: "7.3.2",
     },
   ],
+  exposuresTotal: 2,
+  exposureTenders: 1,
+  incompleteTenders: 0,
+  unassessedTenders: 0,
   inProgress: [{ id: MOCK_TENDERS[1].id, title: MOCK_TENDERS[1].title }],
 };
 
@@ -134,6 +138,10 @@ const EMPTY_PANEL: PanelData = {
   drafts: 0,
   deadlines: [],
   exposures: [],
+  exposuresTotal: 0,
+  exposureTenders: 0,
+  incompleteTenders: 0,
+  unassessedTenders: 0,
   inProgress: [],
 };
 

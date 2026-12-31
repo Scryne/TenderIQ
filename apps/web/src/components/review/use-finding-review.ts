@@ -21,7 +21,7 @@ import {
   type ReviewAction,
   type ReviewStatus,
 } from "@/lib/findings";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 type Schemas = components["schemas"];
 
@@ -39,16 +39,14 @@ export type EditVariables = {
   [C in FindingCategory]: { category: C; id: string; fields: EditFieldsFor[C] };
 }[FindingCategory];
 
+/** Sunucu tek istekte en çok bu kadar bulgu kabul eder. */
+const BULK_LIMIT = 500;
+
 const ACTION_STATUS: Record<ReviewAction, ReviewStatus> = {
   approve: "approved",
   reject: "rejected",
   reset: "pending",
 };
-
-function errorMessage(error: unknown, fallback: string): string {
-  const message = (error as { error?: { message?: string } } | undefined)?.error?.message;
-  return typeof message === "string" && message !== "" ? message : fallback;
-}
 
 async function patchFinding(
   category: FindingCategory,
@@ -62,7 +60,7 @@ async function patchFinding(
         ...params,
         body: body as Schemas["RequirementPatch"],
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Gereksinim güncellenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Gereksinim güncellenemedi."));
       return data;
     }
     case "deliverables": {
@@ -70,7 +68,7 @@ async function patchFinding(
         ...params,
         body: body as Schemas["DeliverablePatch"],
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Belge güncellenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Belge güncellenemedi."));
       return data;
     }
     case "risks": {
@@ -78,7 +76,7 @@ async function patchFinding(
         ...params,
         body: body as Schemas["RiskPatch"],
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Risk güncellenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Risk güncellenemedi."));
       return data;
     }
     case "timeline": {
@@ -87,7 +85,7 @@ async function patchFinding(
         body: body as Schemas["TimelineEventPatch"],
       });
       if (error !== undefined)
-        throw new Error(errorMessage(error, "Takvim öğesi güncellenemedi."));
+        throw new Error(apiErrorMessage(error, "Takvim öğesi güncellenemedi."));
       return data;
     }
     case "compliance": {
@@ -96,7 +94,7 @@ async function patchFinding(
         body: body as Schemas["ComplianceResultPatch"],
       });
       if (error !== undefined)
-        throw new Error(errorMessage(error, "Uygunluk sonucu güncellenemedi."));
+        throw new Error(apiErrorMessage(error, "Uygunluk sonucu güncellenemedi."));
       return data;
     }
   }
@@ -145,7 +143,11 @@ export function useFindingReview(tenderId: string) {
       return context;
     },
     onError: (error, _variables, context) => {
-      if (context !== undefined) queryClient.setQueryData(context.key, context.previous);
+      if (context !== undefined) {
+        queryClient.setQueryData(context.key, context.previous);
+        // Geri alınan anlık görüntü, arada tamamlanan başka bir kararı ezmiş olabilir.
+        void queryClient.invalidateQueries({ queryKey: context.key });
+      }
       toast.error(userMessage(error));
     },
     onSuccess: (data, { category, id }) => {
@@ -171,7 +173,11 @@ export function useFindingReview(tenderId: string) {
       return context;
     },
     onError: (error, _variables, context) => {
-      if (context !== undefined) queryClient.setQueryData(context.key, context.previous);
+      if (context !== undefined) {
+        queryClient.setQueryData(context.key, context.previous);
+        // Geri alınan anlık görüntü, arada tamamlanan başka bir kararı ezmiş olabilir.
+        void queryClient.invalidateQueries({ queryKey: context.key });
+      }
       toast.error(userMessage(error));
     },
     onSuccess: (data, { category, id }) => {
@@ -190,15 +196,22 @@ export function useFindingReview(tenderId: string) {
       ids: string[];
       action: "approve" | "reject";
     }) => {
-      const { data, error } = await api.POST("/api/v1/tenders/{tender_id}/findings/bulk-review", {
-        params: { path: { tender_id: tenderId } },
-        body: {
-          action,
-          items: ids.map((id) => ({ kind: CATEGORY_TO_KIND[category], id })),
-        },
-      });
-      if (error !== undefined) throw new Error(errorMessage(error, "Toplu işlem başarısız."));
-      return data;
+      const total = { updated: 0, skipped: 0 };
+      for (let start = 0; start < ids.length; start += BULK_LIMIT) {
+        const { data, error } = await api.POST("/api/v1/tenders/{tender_id}/findings/bulk-review", {
+          params: { path: { tender_id: tenderId } },
+          body: {
+            action,
+            items: ids
+              .slice(start, start + BULK_LIMIT)
+              .map((id) => ({ kind: CATEGORY_TO_KIND[category], id })),
+          },
+        });
+        if (error !== undefined) throw new Error(apiErrorMessage(error, "Toplu işlem başarısız."));
+        total.updated += data.updated;
+        total.skipped += data.skipped.length;
+      }
+      return total;
     },
     onMutate: async ({ category, ids, action }) => {
       const context = await snapshot(category);
@@ -219,13 +232,17 @@ export function useFindingReview(tenderId: string) {
       return context;
     },
     onError: (error, _variables, context) => {
-      if (context !== undefined) queryClient.setQueryData(context.key, context.previous);
+      if (context !== undefined) {
+        queryClient.setQueryData(context.key, context.previous);
+        // Geri alınan anlık görüntü, arada tamamlanan başka bir kararı ezmiş olabilir.
+        void queryClient.invalidateQueries({ queryKey: context.key });
+      }
       toast.error(userMessage(error));
     },
     onSuccess: (data, { category }) => {
       toast.success(
-        data.skipped.length > 0
-          ? `${data.updated} bulgu güncellendi, ${data.skipped.length} atlandı.`
+        data.skipped > 0
+          ? `${data.updated} bulgu güncellendi, ${data.skipped} atlandı.`
           : `${data.updated} bulgu güncellendi.`,
       );
       // Sunucu gerçeğiyle hizala (EDITED atlama vb. kuralların sonucu).
@@ -245,7 +262,7 @@ export function useFindingComments(kind: FindingKind, findingId: string | null) 
       const { data, error } = await api.GET("/api/v1/findings/{kind}/{finding_id}/comments", {
         params: { path: { kind, finding_id: findingId ?? "" } },
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Yorumlar yüklenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Yorumlar yüklenemedi."));
       return data;
     },
   });
@@ -268,7 +285,7 @@ export function useAddFindingComment() {
         params: { path: { kind, finding_id: findingId } },
         body: { body },
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Yorum eklenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Yorum eklenemedi."));
       return data;
     },
     onError: (error) => toast.error(userMessage(error)),
@@ -288,7 +305,7 @@ export function useFindingHistory(kind: FindingKind, findingId: string | null) {
       const { data, error } = await api.GET("/api/v1/findings/{kind}/{finding_id}/history", {
         params: { path: { kind, finding_id: findingId ?? "" } },
       });
-      if (error !== undefined) throw new Error(errorMessage(error, "Geçmiş yüklenemedi."));
+      if (error !== undefined) throw new Error(apiErrorMessage(error, "Geçmiş yüklenemedi."));
       return data;
     },
   });
@@ -319,7 +336,7 @@ export async function downloadTenderReport(
     body: { format, include_pending: includePending },
     parseAs: "blob",
   });
-  if (error !== undefined) throw new Error(errorMessage(error, "Rapor üretilemedi."));
+  if (error !== undefined) throw new Error(apiErrorMessage(error, "Rapor üretilemedi."));
   const filename =
     parseAttachmentFilename(response.headers.get("content-disposition")) ??
     `tenderiq-rapor.${format}`;

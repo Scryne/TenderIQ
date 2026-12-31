@@ -42,7 +42,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { userMessage } from "@/lib/errors";
+import { apiErrorMessage, userMessage } from "@/lib/errors";
 
 /** Abonelik verisini etkileyen tüm sorgular — mutasyon sonrası birlikte tazelenir. */
 const AFFECTED_QUERIES = [["subscription"], ["usage"], ["billing-plans"]];
@@ -69,7 +69,9 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
   const cancel = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/billing/subscription/cancel");
-      if (error !== undefined) throw new Error("Abonelik iptal edilemedi. Bir kez daha deneyin.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "Abonelik iptal edilemedi. Bir kez daha deneyin."));
+      }
       return data;
     },
     onSuccess: (result) => {
@@ -88,7 +90,9 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
   const resume = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/billing/subscription/resume");
-      if (error !== undefined) throw new Error("İptal geri alınamadı. Bir kez daha deneyin.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "İptal geri alınamadı. Bir kez daha deneyin."));
+      }
       return data;
     },
     onSuccess: () => {
@@ -101,7 +105,9 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
   const keepPlan = useMutation({
     mutationFn: async (plan: "free" | "pro" | "enterprise") => {
       const { error } = await api.POST("/api/v1/billing/checkout", { body: { plan } });
-      if (error !== undefined) throw new Error("Plan değişikliği geri alınamadı.");
+      if (error !== undefined) {
+        throw new Error(apiErrorMessage(error, "Plan değişikliği geri alınamadı."));
+      }
     },
     onSuccess: () => {
       invalidateAll();
@@ -246,7 +252,7 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
                       İhaleleriniz, dokümanlarınız ve bulgularınız silinmez; ücretsiz plan
                       limitleri geçerli olur.
                     </p>
-                    {cancel.isError && <InlineError message={cancel.error.message} />}
+                    {cancel.isError && <InlineError message={userMessage(cancel.error)} />}
                   </DialogBody>
                   <DialogFooter>
                     <DialogClose asChild>

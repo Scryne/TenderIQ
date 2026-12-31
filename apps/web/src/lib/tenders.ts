@@ -8,7 +8,7 @@ export const TENDER_STATUS: Record<
   draft: {
     label: "Taslak",
     tone: "neutral",
-    hint: "Henüz şartname yüklenmedi.",
+    hint: "İşlenmiş şartname yok.",
   },
   analyzing: {
     label: "Analiz ediliyor",
