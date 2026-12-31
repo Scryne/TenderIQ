@@ -108,6 +108,8 @@ class TenderReport:
     tender_title: str
     generated_at: datetime
     sections: tuple[ReportSection, ...]
+    #: Raporun kapsamadığı belge/bulgular (okuyana açıkça söylenir).
+    warnings: tuple[str, ...] = ()
 
     def is_empty(self) -> bool:
         return all(len(section.items) == 0 for section in self.sections)

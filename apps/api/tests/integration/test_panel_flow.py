@@ -9,15 +9,18 @@ kiracı izolasyonu.
 from __future__ import annotations
 
 import uuid
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
 
 import tenderiq_worker.db as worker_db
 from tenderiq_core.billing.plans import PLANS, PlanTier
 from tenderiq_core.findings import (
     ComplianceStatus,
     GroundingResolution,
+    RequirementKind,
     ReviewStatus,
     RiskCategory,
     RiskSeverity,
@@ -28,6 +31,9 @@ from tenderiq_core.models import (
     Document,
     DocumentKind,
     DocumentStatus,
+    Job,
+    JobStatus,
+    Requirement,
     RiskFlag,
     Tender,
     TenderStatus,
@@ -39,6 +45,12 @@ from tenderiq_core.parsing.types import ElementKind, ParseSource
 pytestmark = pytest.mark.integration
 
 QUOTE = "Teklifler son teklif verme tarihine kadar sunulur."
+
+# Panel geçmiş tarihi gelecekten sonraya atar; sabit tarihler takvim ilerledikçe
+# geçmişe düşüp testi bozardı.
+NEAR = date.today() + timedelta(days=15)
+FAR = date.today() + timedelta(days=120)
+TOMORROW = date.today() + timedelta(days=1)
 
 
 def _auth(token: str) -> dict[str, str]:
@@ -154,7 +166,7 @@ class PanelEnv:
                     seq=0,
                     label="Sözleşme imza tarihi",
                     kind=TimelineKind.OTHER,
-                    value_text="20 Aralık 2026",
+                    value_text=f"{FAR:%d.%m.%Y}",
                     **common,
                 )
             )
@@ -164,7 +176,7 @@ class PanelEnv:
                     seq=1,
                     label="Son teklif verme tarihi",
                     kind=TimelineKind.BID_DEADLINE,
-                    value_text="15.08.2026",
+                    value_text=f"{NEAR:%d.%m.%Y}",
                     **common,
                 )
             )
@@ -184,7 +196,7 @@ class PanelEnv:
                     seq=3,
                     label="Yanlış çıkarılmış tarih",
                     kind=TimelineKind.OTHER,
-                    value_text="01.01.2026",
+                    value_text=f"{TOMORROW:%d.%m.%Y}",
                     review_status=ReviewStatus.REJECTED,
                     **common,
                 )
@@ -265,7 +277,7 @@ def test_son_tarihler_tarihe_gore_siralanir_reddedilen_haric(panel_env: PanelEnv
     assert response.status_code == 200
     deadlines = response.json()["deadlines"]
 
-    # Reddedilen (01.01.2026 — en yakın tarih) listede OLMAMALI; olsaydı başa gelirdi.
+    # Reddedilen (yarın — en yakın tarih) listede OLMAMALI; olsaydı başa gelirdi.
     ids = [item["id"] for item in deadlines]
     assert str(panel_env.rejected_deadline_id) not in ids
 
@@ -277,8 +289,8 @@ def test_son_tarihler_tarihe_gore_siralanir_reddedilen_haric(panel_env: PanelEnv
     ]
 
     near = deadlines[0]
-    assert near["due_date"] == "2026-08-15"
-    assert near["value_text"] == "15.08.2026"  # ham metin kaynağa sadık kalır
+    assert near["due_date"] == NEAR.isoformat()
+    assert near["value_text"] == f"{NEAR:%d.%m.%Y}"  # ham metin kaynağa sadık kalır
     assert near["tender_title"] == "Hazır İhale"
     assert near["page"] == 4
     assert near["section"] == "Madde 7.2"
@@ -312,6 +324,52 @@ def test_limit_parametresi_uygulanir(panel_env: PanelEnv) -> None:
     assert len(body["exposures"]) == 1
     # Limit sıralamadan SONRA uygulanır: kalan, en yakın tarihli olmalı.
     assert body["deadlines"][0]["id"] == str(panel_env.near_deadline_id)
+    # Kesilen liste sayacı küçültmez: panel "1 madde" değil "2 madde" demeli.
+    assert body["exposures_total"] == 2
+    assert body["exposure_tenders"] == 1
+    assert body["incomplete_tenders"] == 0
+    assert body["unassessed_tenders"] == 0
+
+
+def test_eksik_analiz_risk_yok_gibi_gorunmez(panel_env: PanelEnv) -> None:
+    """Belgesi işlenemeyen ya da uygunluğu hiç bakılmayan ihale sayılır."""
+    tenant_uuid = uuid.UUID(panel_env.tenant_id)
+    ready_uuid = uuid.UUID(panel_env.ready_id)
+    with worker_db.tenant_session(tenant_uuid) as session:
+        document = session.scalar(select(Document).where(Document.tender_id == ready_uuid))
+        assert document is not None
+        session.add(
+            Job(
+                tenant_id=tenant_uuid,
+                document_id=document.id,
+                status=JobStatus.FAILED,
+                error_message="Belge okunamadı.",
+            )
+        )
+        source = session.scalar(
+            select(ComplianceResult).where(ComplianceResult.tender_id == ready_uuid)
+        )
+        assert source is not None
+        session.add(
+            Requirement(
+                tenant_id=tenant_uuid,
+                tender_id=ready_uuid,
+                document_id=document.id,
+                seq=0,
+                text="ISO 27001 belgesi zorunludur.",
+                kind=RequirementKind.ADMINISTRATIVE,
+                is_mandatory=True,
+                source_element_id=source.source_element_id,
+                grounding_resolution=GroundingResolution.ELEMENT,
+                source_quote=QUOTE,
+            )
+        )
+        session.execute(delete(ComplianceResult).where(ComplianceResult.tender_id == ready_uuid))
+
+    body = panel_env.client.get("/api/v1/panel", headers=_auth(panel_env.token)).json()
+    assert body["incomplete_tenders"] == 1
+    assert body["unassessed_tenders"] == 1
+    assert body["exposures_total"] == 1  # yalnız yüksek risk kaldı
 
 
 def test_panel_kiracilar_arasi_sizdirmaz(panel_env: PanelEnv, api_client: TestClient) -> None:

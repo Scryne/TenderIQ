@@ -486,7 +486,8 @@ async def apply_due_subscription_changes(
             )
 
     report = DueChangesReport(ended=ended, downgraded=downgraded)
-    logger.info("donem_sonu_degisiklikleri", ended=report.ended, downgraded=report.downgraded)
+    if report.applied:  # görev kiracı başına çağırır; boş sonuç gürültüdür
+        logger.info("donem_sonu_degisiklikleri", ended=report.ended, downgraded=report.downgraded)
     return report
 
 

@@ -84,6 +84,7 @@ from tenderiq_core.services.llm_budget import (
 )
 from tenderiq_worker.db import tenant_session
 from tenderiq_worker.indexing import get_embedder
+from tenderiq_worker.job_errors import DocumentGoneError
 
 logger = get_logger("tenderiq.worker.extraction")
 
@@ -317,7 +318,7 @@ def _run_extraction_phase(job_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
         job = session.get(Job, job_id)
         document = session.get(Document, job.document_id) if job is not None else None
         if document is None:
-            raise RuntimeError(f"Extracting fazı: işin dokümanı bulunamadı (job={job_id})")
+            raise DocumentGoneError(f"Extracting fazı: işin dokümanı yok (job={job_id})")
         document_id = document.id
         tender_id = document.tender_id
         corpus = load_corpus(session, [document_id])

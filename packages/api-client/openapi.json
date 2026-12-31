@@ -818,6 +818,54 @@
         "title": "DeliverableResponse",
         "type": "object"
       },
+      "DocumentAnalysis": {
+        "description": "Bir belgenin analiz sonucu: bitti mi, eksik mi, kaç bulgusu gösterilmiyor.",
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unverified_findings": {
+            "title": "Unverified Findings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "filename",
+          "job_status",
+          "error_message",
+          "unverified_findings"
+        ],
+        "title": "DocumentAnalysis",
+        "type": "object"
+      },
       "DocumentCompleteResponse": {
         "description": "Tamamlanan yükleme: güncel doküman + kuyruğa alınan iş.",
         "properties": {
@@ -2047,6 +2095,10 @@
           "documents": {
             "$ref": "#/components/schemas/QuotaUsage"
           },
+          "exposure_tenders": {
+            "title": "Exposure Tenders",
+            "type": "integer"
+          },
           "exposures": {
             "items": {
               "$ref": "#/components/schemas/PanelExposure"
@@ -2054,12 +2106,20 @@
             "title": "Exposures",
             "type": "array"
           },
+          "exposures_total": {
+            "title": "Exposures Total",
+            "type": "integer"
+          },
           "in_progress": {
             "items": {
               "$ref": "#/components/schemas/PanelTenderRef"
             },
             "title": "In Progress",
             "type": "array"
+          },
+          "incomplete_tenders": {
+            "title": "Incomplete Tenders",
+            "type": "integer"
           },
           "pages": {
             "$ref": "#/components/schemas/QuotaUsage"
@@ -2078,6 +2138,10 @@
           },
           "tenders": {
             "$ref": "#/components/schemas/PanelTenderCounts"
+          },
+          "unassessed_tenders": {
+            "title": "Unassessed Tenders",
+            "type": "integer"
           }
         },
         "required": [
@@ -2089,7 +2153,11 @@
           "pages",
           "deadlines",
           "exposures",
-          "in_progress"
+          "in_progress",
+          "exposures_total",
+          "exposure_tenders",
+          "incomplete_tenders",
+          "unassessed_tenders"
         ],
         "title": "PanelResponse",
         "type": "object"
@@ -2859,6 +2927,28 @@
           "organization_id"
         ],
         "title": "SwitchOrgRequest",
+        "type": "object"
+      },
+      "TenderAnalysisResponse": {
+        "description": "İhale analizinin kapsamı.",
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentAnalysis"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "complete",
+          "documents"
+        ],
+        "title": "TenderAnalysisResponse",
         "type": "object"
       },
       "TenderCreate": {
@@ -4445,7 +4535,7 @@
     },
     "/api/v1/documents/{document_id}": {
       "delete": {
-        "description": "Dokümanı siler (yumuşak) — ihalenin kendisi etkilenmez.\n\nTek bir yanlış dosyayı ihaleyi bozmadan kaldırmak için. Nesne depolamadaki\ndosya bu aşamada DURUR; saklama penceresi dolunca zamanlanmış iş hem satırı\nhem dosyayı kalıcı siler (KVKK §8.3).\n\nNot: bu dokümandan çıkarılmış bulgular da okuma yollarından düşmez — onlar\n``document_id``'ye bağlıdır ve kalıcı silmede CASCADE ile giderler. Bulguların\nanında gizlenmesi gerekiyorsa ihale silinmelidir; tek doküman silme, hatalı\nyüklemeyi geri almak içindir.",
+        "description": "Dokümanı siler (yumuşak) — ihalenin kendisi etkilenmez.\n\nTek bir yanlış dosyayı ihaleyi bozmadan kaldırmak için. Nesne depolamadaki\ndosya bu aşamada DURUR; saklama penceresi dolunca zamanlanmış iş hem satırı\nhem dosyayı kalıcı siler (KVKK §8.3).\n\nBu dokümandan çıkarılmış bulgular da okuma yollarından düşer (liste uçları,\npanel ve rapor dokümana join'lenir): yanlış yüklenen bir şartnamenin gereksinimi\nihalenin gereksinimi gibi görünmemelidir. Kalıcı silmede CASCADE ile giderler.",
         "operationId": "delete_document_api_v1_documents__document_id__delete",
         "parameters": [
           {
@@ -5434,7 +5524,7 @@
     },
     "/api/v1/organizations/current/close": {
       "post": {
-        "description": "Hesabı kapatır: organizasyon ve tüm içeriği silinmek üzere işaretlenir (KVKK md. 7).\n\nYalnız **yönetici** çağırabilir ve organizasyonun slug'ını doğru yazması\ngerekir. Kapatma sonrası:\n\n- Organizasyon ve tüm ihaleler/dokümanlar anında görünmez olur.\n- Tüm üyelerin oturumları iptal edilir; bu organizasyona giriş yapılamaz.\n  (Üyenin BAŞKA bir organizasyonu varsa oraya girmeye devam eder.)\n- ``DATA_RETENTION_DAYS`` sonunda içerik ve dosyalar KALICI silinir.\n\n**Fatura kayıtları ve denetim izi silinmez:** VUK gereği saklanması zorunlu\nolduğundan organizasyon satırı anonimleştirilmiş hâlde kalır. Bu, KVKK md. 7'nin\nkanuni saklama yükümlülüğü istisnasıdır ve aydınlatma metninde beyan edilir.\n\nGeri alma ucu **bilinçli olarak yoktur**: hesap kapatma nadir ve ağır bir\nişlemdir, yanlışlıkla yapıldıysa saklama penceresi içinde destek kanalından\nelle geri alınır (`organization.deleted_at = NULL`).",
+        "description": "Hesabı kapatır: organizasyon ve tüm içeriği silinmek üzere işaretlenir (KVKK md. 7).\n\nYalnız **yönetici** çağırabilir ve organizasyonun slug'ını doğru yazması\ngerekir. Kapatma sonrası:\n\n- Organizasyon ve tüm ihaleler/dokümanlar anında görünmez olur.\n- Tüm üyelerin oturumları iptal edilir; bu organizasyona giriş yapılamaz.\n  (Üyenin BAŞKA bir organizasyonu varsa oraya girmeye devam eder.)\n- Sağlayıcıdaki abonelik iptal edilir; iptal edilemezse hesap KAPATILMAZ (503),\n  çünkü kapanmış bir hesaptan tahsilat sürerdi ve bunu gören kimse kalmazdı.\n- ``DATA_RETENTION_DAYS`` sonunda içerik ve dosyalar KALICI silinir.\n\n**Fatura kayıtları ve denetim izi silinmez:** VUK gereği saklanması zorunlu\nolduğundan organizasyon satırı anonimleştirilmiş hâlde kalır. Bu, KVKK md. 7'nin\nkanuni saklama yükümlülüğü istisnasıdır ve aydınlatma metninde beyan edilir.\n\nGeri alma ucu **bilinçli olarak yoktur**: hesap kapatma nadir ve ağır bir\nişlemdir, yanlışlıkla yapıldıysa saklama penceresi içinde destek kanalından\nelle geri alınır (`organization.deleted_at = NULL`).",
         "operationId": "close_current_organization_api_v1_organizations_current_close_post",
         "parameters": [
           {
@@ -5989,6 +6079,66 @@
         ]
       }
     },
+    "/api/v1/tenders/{tender_id}/analysis": {
+      "get": {
+        "description": "Analizin NEYİ kapsadığını söyler: işlenemeyen belge, gizlenen bulgu.\n\nBulgu listeleri yalnız başarıyı gösterir; işlenemeyen belgenin yokluğu \"sorun\nyok\" gibi okunur. İnceleme ekranı ve dışa aktarılan rapor bu özeti gösterir.",
+        "operationId": "get_tender_analysis_api_v1_tenders__tender_id__analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tender_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tender Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenderAnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tender Analysis",
+        "tags": [
+          "tenders"
+        ]
+      }
+    },
     "/api/v1/tenders/{tender_id}/compliance": {
       "get": {
         "description": "İhalenin gereksinim ↔ yetkinlik profili değerlendirmelerini listeler.\n\nYalnız bir ``CapabilityProfile`` tanımlıysa üretilir. Grounding sözleşmesi\n``list_requirements`` ile aynıdır: değerlendirme, değerlendirilen gereksinimin\nkaynak maddesine bağlıdır (kaynaksız dönmez).",
@@ -6418,7 +6568,7 @@
     },
     "/api/v1/tenders/{tender_id}/requirements": {
       "get": {
-        "description": "İhalenin çıkarılmış gereksinimlerini kaynaklarıyla listeler.\n\nZorunlu grounding (ADR-0006): kaynak ``ParsedElement``e bağlanamayan bulgu\nbu uçtan DÖNMEZ — inner join kaynaksız satırı yapısal olarak dışarıda bırakır.",
+        "description": "İhalenin çıkarılmış gereksinimlerini kaynaklarıyla listeler.\n\nZorunlu grounding (ADR-0006): kaynak ``ParsedElement``e bağlanamayan bulgu\nbu uçtan DÖNMEZ — inner join kaynaksız satırı yapısal olarak dışarıda bırakır.\n``Document`` join'i silinmiş belgenin bulgularını eler (yumuşak silme filtresi).",
         "operationId": "list_requirements_api_v1_tenders__tender_id__requirements_get",
         "parameters": [
           {

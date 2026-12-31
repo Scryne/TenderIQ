@@ -107,11 +107,21 @@ async def get_or_create_subscription(session: AsyncSession, tenant_id: uuid.UUID
 
 
 async def compute_usage(
-    session: AsyncSession, tenant_id: uuid.UUID, *, now: datetime | None = None
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    lock: bool = False,
 ) -> UsageSnapshot:
-    """Kiracının içinde bulunulan dönemdeki kullanımını ve plan limitlerini döndürür."""
+    """Kiracının içinde bulunulan dönemdeki kullanımını ve plan limitlerini döndürür.
+
+    ``lock=True`` abonelik satırını transaction sonuna kadar kilitler; kota kararı
+    verecek çağıran bunu kullanır, yoksa eşzamanlı iki tamamlama aynı boşluğu görür.
+    """
     now = now or datetime.now(UTC)
     subscription = await get_or_create_subscription(session, tenant_id)
+    if lock:
+        await session.refresh(subscription, with_for_update=True)
     period_start, period_end = current_period_bounds(now)
     documents_used, pages_used = (
         await session.execute(
@@ -141,9 +151,10 @@ async def enforce_document_quota(
 
     Doküman **veya** sayfa kotası dolmuşsa ``QuotaExceededError`` fırlatır;
     aksi hâlde güncel kullanım anlık görüntüsünü döndürür (çağıran raporlayabilir).
-    Sınırsız (``None``) boyutlar denetlenmez.
+    Sınırsız (``None``) boyutlar denetlenmez. Karar, kullanım kaydını ekleyen
+    transaction bitene kadar kiracı bazında sıraya girer.
     """
-    usage = await compute_usage(session, tenant_id, now=now)
+    usage = await compute_usage(session, tenant_id, now=now, lock=True)
     plan = usage.plan
     if plan.documents_per_month is not None and usage.documents_used >= plan.documents_per_month:
         raise QuotaExceededError("documents", usage.documents_used, plan.documents_per_month)
@@ -184,7 +195,10 @@ def enforce_page_quota_sync(
     Aşım KALICI bir hatadır: çağıran (task) yeniden denememeli, işi ``failed``
     yapmalıdır. Kiracı bağlamı ayarlı bir oturumda çağrılmalıdır (RLS).
     """
-    subscription = session.scalar(select(Subscription).where(Subscription.tenant_id == tenant_id))
+    # Kilit: aynı anda ayrıştırılan iki belge toplamı sırayla okur.
+    subscription = session.scalar(
+        select(Subscription).where(Subscription.tenant_id == tenant_id).with_for_update()
+    )
     plan = get_plan(subscription.plan if subscription is not None else DEFAULT_PLAN_TIER)
     if plan.pages_per_month is None:
         return  # sınırsız (kurumsal)

@@ -16,6 +16,7 @@ from tenderiq_core.agents import (
     run_extraction,
 )
 from tenderiq_core.agents.state import ExtractionState, merge_finding_maps
+from tenderiq_core.llm import LLMNotConfiguredError, LLMRefusalError, SchemaEnforcementError
 from tenderiq_core.retrieval import CorpusEntry, RetrievedChunk
 
 
@@ -137,3 +138,24 @@ def test_durum_dogrulanabilir() -> None:
     state = ExtractionState(tender_id="t", document_id="d")
     assert state.contexts == {}
     assert state.findings == {}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [LLMRefusalError("ret"), LLMNotConfiguredError("yok"), SchemaEnforcementError("şema")],
+)
+def test_kalici_llm_hatasi_dugumde_tekrarlanmaz(error: Exception) -> None:
+    """Varsayılan politika her denemede ücretli çağrıyı tekrarlardı."""
+    calls: list[int] = []
+
+    class RefusingRunner:
+        name = AgentName.TIMELINE
+
+        def run(self, context: object) -> list[AgentFinding]:
+            calls.append(1)
+            raise error
+
+    graph = build_extraction_graph(retriever=FakeRetriever(), runners=[RefusingRunner()])
+    with pytest.raises(type(error)):
+        run_extraction(graph, tender_id="t-1", document_id="d-1")
+    assert len(calls) == 1

@@ -54,7 +54,7 @@ from tenderiq_core.parsing import (
     ParseSource,
 )
 from tenderiq_core.retrieval import HybridRetriever, load_corpus, semantic_search
-from tenderiq_core.storage import ObjectInfo
+from tenderiq_core.storage import ObjectInfo, verified_storage_key
 from tenderiq_worker.tasks import documents as document_tasks
 from tenderiq_worker.tasks.documents import _run_pipeline, cleanup_stale_uploads
 
@@ -108,6 +108,9 @@ class FakeStorage:
 
     def download_file(self, key: str, destination: Path) -> None:
         destination.write_bytes(self.objects[key])
+
+    def copy_object(self, source_key: str, target_key: str) -> None:
+        self.objects[target_key] = self.objects[source_key]
 
     def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
@@ -799,7 +802,9 @@ def test_dokuman_onizleme_imzali_url(
     file_response = client.get(f"/api/v1/documents/{document_id}/file", headers=_auth(token))
     assert file_response.status_code == 200
     body = file_response.json()
-    assert created["storage_key"] in body["url"]
+    # Önizleme, istemcinin yazabildiği yükleme anahtarını DEĞİL doğrulanmış kopyayı verir.
+    assert verified_storage_key(created["storage_key"]) in body["url"]
+    assert created["storage_key"] not in storage.objects
     assert body["url"].endswith("?get")
     assert body["content_type"] == "application/pdf"
     assert body["filename"] == "şartname.pdf"

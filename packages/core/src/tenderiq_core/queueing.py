@@ -10,6 +10,8 @@ QUEUE_DEFAULT = "tenderiq"
 
 TASK_PROCESS_DOCUMENT = "documents.process"
 TASK_CLEANUP_STALE_UPLOADS = "documents.cleanup_stale_uploads"
+# Yayını kaybolan (broker kesintisi, ölen worker) işleri yeniden kuyruğa verir.
+TASK_REQUEUE_STALE_JOBS = "documents.requeue_stale_jobs"
 # KVKK kalıcı silme (Faz 4): saklama penceresi dolan yumuşak silmeleri kesinleştirir.
 TASK_PURGE_DELETED = "data.purge_deleted"
 # Abonelik mutabakatı (Tur 6): webhook'un hiç gelmediği hâlin TEK yedeği.

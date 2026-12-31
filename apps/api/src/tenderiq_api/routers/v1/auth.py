@@ -21,7 +21,9 @@ from tenderiq_api.dependencies import (
     SettingsDep,
 )
 from tenderiq_api.errors import (
+    AppError,
     ConflictError,
+    ErrorCode,
     ForbiddenError,
     RateLimitedError,
     UnauthorizedError,
@@ -474,8 +476,13 @@ async def refresh(
     except refresh_tokens.InvalidRefreshTokenError as exc:
         raise UnauthorizedError("Geçersiz veya süresi dolmuş oturum.") from exc
     except RedisError as exc:
-        # Redis erişilemezken refresh doğrulanamaz → fail-closed (yeniden giriş gerekir).
-        raise UnauthorizedError("Oturum servisi geçici olarak kullanılamıyor.") from exc
+        # Redis erişilemezken refresh doğrulanamaz → fail-closed. 401 DEĞİL 503: token
+        # geçersiz bulunmadı; 401 istemciye geçerli oturumu sildirirdi.
+        raise AppError(
+            "Oturum servisi geçici olarak kullanılamıyor.",
+            code=ErrorCode.INTERNAL_ERROR,
+            status_code=503,
+        ) from exc
 
     identity = rotated.identity
     user: User | None = await session.get(User, identity.user_id)

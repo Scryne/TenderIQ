@@ -17,11 +17,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from tenderiq_core.agents.prompts import COMPLIANCE_SYSTEM_PROMPT, build_compliance_prompt
-from tenderiq_core.agents.schemas import ComplianceAssessment, ComplianceCheck
+from tenderiq_core.agents.schemas import (
+    ComplianceAssessment,
+    ComplianceCheck,
+    ComplianceStatus,
+)
 from tenderiq_core.llm import StructuredLLM
 from tenderiq_core.logging import get_logger
 
 logger = get_logger("tenderiq.agents.compliance")
+
+#: Modelin atladığı gereksinim listeden düşmez: düşseydi "sorun yok" gibi okunurdu.
+_NOT_ASSESSED = "Bu gereksinim otomatik değerlendirilemedi; elle kontrol edin."
 
 
 class ComplianceChecker:
@@ -42,6 +49,7 @@ class ComplianceChecker:
         Boş gereksinim listesi veya boş profil → değerlendirme yok. Model
         geçersiz/tekrarlı gereksinim numarası döndürürse yok sayılır (numara
         başına ilk değerlendirme kazanır) — worker'ın yaptığı eşleme güvenli kalır.
+        Modelin atladığı gereksinim ``partial`` (insan incelemesi gerekli) olarak döner.
         Geçici LLM hataları istisna olarak yükselir (Celery faz retry'ı devralır).
         """
         if not requirement_texts or not profile_content.strip():
@@ -59,10 +67,19 @@ class ComplianceChecker:
             ):
                 seen.add(item.requirement_index)
                 assessments.append(item)
+        assessed_count = len(assessments)
+        assessments += [
+            ComplianceAssessment(
+                requirement_index=index, status=ComplianceStatus.PARTIAL, rationale=_NOT_ASSESSED
+            )
+            for index in range(1, len(requirement_texts) + 1)
+            if index not in seen
+        ]
+        assessments.sort(key=lambda item: item.requirement_index)
         logger.info(
             "uygunluk_degerlendirmesi_tamam",
             model=self._llm.model_name,
             requirement_count=len(requirement_texts),
-            assessed_count=len(assessments),
+            assessed_count=assessed_count,
         )
         return assessments

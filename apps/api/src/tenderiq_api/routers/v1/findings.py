@@ -58,6 +58,7 @@ from tenderiq_core.models import (
     AuditLog,
     ComplianceResult,
     Deliverable,
+    Document,
     FindingComment,
     ParsedElement,
     Requirement,
@@ -172,6 +173,7 @@ async def _load_finding_with_element(
         await session.execute(
             select(spec.model, ParsedElement)
             .join(ParsedElement, spec.model.source_element_id == ParsedElement.id)
+            .join(Document, spec.model.document_id == Document.id)  # silinen belge elenir
             .where(spec.model.id == finding_id)
         )
     ).first()

@@ -74,6 +74,12 @@ def build_xlsx_report(report: TenderReport) -> bytes:
     summary["B7"].font = bold
     for section in report.sections:
         _write_row(summary, [section.title, len(section.items)])
+    if report.warnings:
+        summary.append([])
+        summary.append(["Eksik kapsam"])
+        summary.cell(row=summary.max_row, column=1).font = bold
+        for warning in report.warnings:
+            _write_row(summary, ["", warning])
     summary.column_dimensions["A"].width = 24
     summary.column_dimensions["B"].width = 40
 

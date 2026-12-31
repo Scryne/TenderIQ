@@ -40,6 +40,11 @@ def build_docx_report(report: TenderReport, *, logo: bytes | None = None) -> byt
     meta.add_run(f"Oluşturma: {report.generated_at.strftime('%d.%m.%Y %H:%M')}\n")
     meta.add_run("Bu rapor TenderIQ ile insan onaylı analizden üretilmiştir.").italic = True
 
+    if report.warnings:
+        doc.add_heading("Eksik kapsam", level=1)
+        for warning in report.warnings:
+            doc.add_paragraph(warning)
+
     # Endnote deseni: tablo hücresindeki [n] işareti sondaki Kaynaklar'a bağlanır.
     references: list[SourceRef] = []
 

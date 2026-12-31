@@ -316,3 +316,25 @@ def test_damgasiz_olay_yok_sayilmaz(billing_client: TestClient) -> None:
 
     assert response.json()["status"] == "applied"
     assert billing_client.get("/api/v1/usage", headers=_auth(token)).json()["plan"] == "pro"
+
+
+def test_saglayici_hatasi_ic_ayrintiyi_kullaniciya_tasimaz(
+    billing_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tenderiq_api.routers.v1 import billing as billing_router
+    from tenderiq_core.billing.provider import BillingError
+
+    async def _reject(*args: object, **kwargs: object) -> object:
+        raise BillingError("iyzico 100001: IYZICO_PLAN_PRO eksik (docs/ops/billing.md)")
+
+    monkeypatch.setattr(billing_router.billing_service, "request_plan_change", _reject)
+    _tenant, token = _register_and_login(billing_client, slug="bil-ayr", email="ayr@org.com")
+    response = billing_client.post(
+        "/api/v1/billing/checkout", json={"plan": "pro"}, headers=_auth(token)
+    )
+    assert response.status_code == 503, response.text
+    message = response.json()["error"]["message"]
+    assert "aboneliğiniz değişmedi" in message
+    for internal in ("iyzico", "IYZICO", "docs/", "100001"):
+        assert internal not in message
+    assert billing_client.get("/api/v1/usage", headers=_auth(token)).json()["plan"] == "free"

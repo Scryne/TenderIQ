@@ -18,6 +18,7 @@ from tenderiq_core.queueing import (
     TASK_CLEANUP_STALE_UPLOADS,
     TASK_PURGE_DELETED,
     TASK_RECONCILE_SUBSCRIPTIONS,
+    TASK_REQUEUE_STALE_JOBS,
 )
 
 
@@ -59,6 +60,12 @@ def create_celery_app() -> Celery:
             "cleanup-stale-uploads": {
                 "task": TASK_CLEANUP_STALE_UPLOADS,
                 "schedule": 3600.0,  # saatte bir
+            },
+            # Yayını kaybolan işler: kullanıcı "sırada" yazısına bakarken hiçbir
+            # şey koşmuyor olabilir. Eşik task içindedir; sık koşmak ucuzdur.
+            "requeue-stale-jobs": {
+                "task": TASK_REQUEUE_STALE_JOBS,
+                "schedule": 600.0,
             },
             # KVKK kalıcı silme (Faz 4). Günde bir yeterlidir: eşik gün
             # cinsindendir (DATA_RETENTION_DAYS), daha sık koşmak yalnız boş

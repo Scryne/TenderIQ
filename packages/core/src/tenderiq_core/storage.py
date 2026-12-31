@@ -34,6 +34,16 @@ def safe_key_component(name: str, *, max_length: int = 255) -> str:
     return name[:max_length] or "dosya"
 
 
+def verified_storage_key(upload_key: str) -> str:
+    """Doğrulanmış dosyanın taşındığı, istemciye hiç yazma izni verilmeyen anahtar.
+
+    İmzalı yükleme URL'i doğrulamadan sonra da süresi dolana dek geçerlidir. Dosya
+    aynı anahtarda kalsaydı, denetimden geçen belgenin yerine başkası yazılabilirdi.
+    """
+    folder, _, name = upload_key.rpartition("/")
+    return f"{folder}/dogrulanmis/{name}"
+
+
 class StorageNotConfiguredError(RuntimeError):
     """Nesne depolama ayarları (bucket/erişim anahtarları) eksik."""
 
@@ -122,6 +132,14 @@ class StorageService:
         )
         data: bytes = response["Body"].read()
         return data
+
+    def copy_object(self, source_key: str, target_key: str) -> None:
+        """Nesneyi depo içinde kopyalar (blocking I/O)."""
+        self._client.copy_object(
+            Bucket=self._bucket,
+            Key=target_key,
+            CopySource={"Bucket": self._bucket, "Key": source_key},
+        )
 
     def download_file(self, key: str, destination: Path) -> None:
         """Nesneyi yerel dosyaya indirir (worker parse fazı; blocking I/O)."""

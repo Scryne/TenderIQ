@@ -532,10 +532,9 @@ export interface paths {
          *     dosya bu aşamada DURUR; saklama penceresi dolunca zamanlanmış iş hem satırı
          *     hem dosyayı kalıcı siler (KVKK §8.3).
          *
-         *     Not: bu dokümandan çıkarılmış bulgular da okuma yollarından düşmez — onlar
-         *     ``document_id``'ye bağlıdır ve kalıcı silmede CASCADE ile giderler. Bulguların
-         *     anında gizlenmesi gerekiyorsa ihale silinmelidir; tek doküman silme, hatalı
-         *     yüklemeyi geri almak içindir.
+         *     Bu dokümandan çıkarılmış bulgular da okuma yollarından düşer (liste uçları,
+         *     panel ve rapor dokümana join'lenir): yanlış yüklenen bir şartnamenin gereksinimi
+         *     ihalenin gereksinimi gibi görünmemelidir. Kalıcı silmede CASCADE ile giderler.
          */
         delete: operations["delete_document_api_v1_documents__document_id__delete"];
         options?: never;
@@ -855,6 +854,8 @@ export interface paths {
          *     - Organizasyon ve tüm ihaleler/dokümanlar anında görünmez olur.
          *     - Tüm üyelerin oturumları iptal edilir; bu organizasyona giriş yapılamaz.
          *       (Üyenin BAŞKA bir organizasyonu varsa oraya girmeye devam eder.)
+         *     - Sağlayıcıdaki abonelik iptal edilir; iptal edilemezse hesap KAPATILMAZ (503),
+         *       çünkü kapanmış bir hesaptan tahsilat sürerdi ve bunu gören kimse kalmazdı.
          *     - ``DATA_RETENTION_DAYS`` sonunda içerik ve dosyalar KALICI silinir.
          *
          *     **Fatura kayıtları ve denetim izi silinmez:** VUK gereği saklanması zorunlu
@@ -1041,6 +1042,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenders/{tender_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tender Analysis
+         * @description Analizin NEYİ kapsadığını söyler: işlenemeyen belge, gizlenen bulgu.
+         *
+         *     Bulgu listeleri yalnız başarıyı gösterir; işlenemeyen belgenin yokluğu "sorun
+         *     yok" gibi okunur. İnceleme ekranı ve dışa aktarılan rapor bu özeti gösterir.
+         */
+        get: operations["get_tender_analysis_api_v1_tenders__tender_id__analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenders/{tender_id}/compliance": {
         parameters: {
             query?: never;
@@ -1178,6 +1202,7 @@ export interface paths {
          *
          *     Zorunlu grounding (ADR-0006): kaynak ``ParsedElement``e bağlanamayan bulgu
          *     bu uçtan DÖNMEZ — inner join kaynaksız satırı yapısal olarak dışarıda bırakır.
+         *     ``Document`` join'i silinmiş belgenin bulgularını eler (yumuşak silme filtresi).
          */
         get: operations["list_requirements_api_v1_tenders__tender_id__requirements_get"];
         put?: never;
@@ -1736,6 +1761,24 @@ export interface components {
             name: string;
             review: components["schemas"]["FindingReview"];
             source: components["schemas"]["FindingSource"];
+        };
+        /**
+         * DocumentAnalysis
+         * @description Bir belgenin analiz sonucu: bitti mi, eksik mi, kaç bulgusu gösterilmiyor.
+         */
+        DocumentAnalysis: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Error Message */
+            error_message: string | null;
+            /** Filename */
+            filename: string;
+            job_status: components["schemas"]["JobStatus"] | null;
+            /** Unverified Findings */
+            unverified_findings: number;
         };
         /**
          * DocumentCompleteResponse
@@ -2351,10 +2394,16 @@ export interface components {
             /** Deadlines */
             deadlines: components["schemas"]["PanelDeadline"][];
             documents: components["schemas"]["QuotaUsage"];
+            /** Exposure Tenders */
+            exposure_tenders: number;
             /** Exposures */
             exposures: components["schemas"]["PanelExposure"][];
+            /** Exposures Total */
+            exposures_total: number;
             /** In Progress */
             in_progress: components["schemas"]["PanelTenderRef"][];
+            /** Incomplete Tenders */
+            incomplete_tenders: number;
             pages: components["schemas"]["QuotaUsage"];
             /**
              * Period End
@@ -2365,6 +2414,8 @@ export interface components {
             /** Plan Name */
             plan_name: string;
             tenders: components["schemas"]["PanelTenderCounts"];
+            /** Unassessed Tenders */
+            unassessed_tenders: number;
         };
         /**
          * PanelTenderCounts
@@ -2677,6 +2728,16 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+        };
+        /**
+         * TenderAnalysisResponse
+         * @description İhale analizinin kapsamı.
+         */
+        TenderAnalysisResponse: {
+            /** Complete */
+            complete: boolean;
+            /** Documents */
+            documents: components["schemas"]["DocumentAnalysis"][];
         };
         /**
          * TenderCreate
@@ -4497,6 +4558,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tender_analysis_api_v1_tenders__tender_id__analysis_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                tender_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderAnalysisResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

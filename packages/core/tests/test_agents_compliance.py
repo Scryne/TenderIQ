@@ -84,3 +84,19 @@ def test_bos_profil_veya_gereksinim_llm_cagirmaz() -> None:
     assert checker.check(requirement_texts=[], profile_content="profil") == []
     assert checker.check(requirement_texts=["x"], profile_content="   ") == []
     assert llm.calls == []
+
+
+def test_modelin_atladigi_gereksinim_incelemeye_duser() -> None:
+    """Atlanan gereksinim listeden düşerse kullanıcı onu 'sorun yok' diye okur."""
+    checker, _ = _check(
+        ComplianceCheck.model_validate(
+            {"items": [{"requirement_index": 2, "status": "met", "rationale": "var"}]}
+        )
+    )
+    assessments = checker.check(requirement_texts=["a", "b", "c"], profile_content="profil")
+    assert [(a.requirement_index, a.status) for a in assessments] == [
+        (1, ComplianceStatus.PARTIAL),
+        (2, ComplianceStatus.MET),
+        (3, ComplianceStatus.PARTIAL),
+    ]
+    assert "elle kontrol" in assessments[0].rationale

@@ -34,6 +34,12 @@ from tenderiq_core.dates import parse_tr_date
         # Cümle içinde geçen tarih yakalanır.
         ("Son teklif verme tarihi: 15.08.2026 saat 14:00", date(2026, 8, 15)),
         ("Teklifler 20 Ekim 2026 tarihine kadar sunulur.", date(2026, 10, 20)),
+        # Resmî yazıda rakamın yazıyla yinelenmesi.
+        ("15 (onbeş) Ağustos 2026", date(2026, 8, 15)),
+        ("15 . 08 . 2026", date(2026, 8, 15)),
+        # Tarihe benzeyen ama geçersiz ilk aday gerçek tarihi gizlememeli.
+        ("Karar 45/99/2025 gereği 20 Ekim 2026", date(2026, 10, 20)),
+        ("31.02.2026 değil 01.03.2026", date(2026, 3, 1)),
     ],
 )
 def test_ayristirilabilen_tarihler(text: str, expected: date) -> None:
@@ -51,6 +57,9 @@ def test_ayristirilabilen_tarihler(text: str, expected: date) -> None:
         "15 Foobar 2026",  # tanınmayan ay adı
         "2026",  # yalnız yıl
         "15.08",  # yıl yok
+        "31 Şubat 2026",  # takvimde yok
+        "115.08.2026",  # bitişik rakam: gün 15 değildir
+        "15.08.20261",
     ],
 )
 def test_ayristirilamayan_degerler_none_doner(text: str) -> None:

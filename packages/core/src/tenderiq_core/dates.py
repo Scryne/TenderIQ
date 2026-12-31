@@ -7,8 +7,8 @@ sadık kalmalı ve ayrıştırılamayan bir değer bulguyu yok etmemeli. Ancak p
 ayrıştırmayı sunucuda gerektirir (istemcide yapılırsa sunucu anlamlı bir LIMIT
 uygulayamaz ve tüm satırları göndermek zorunda kalır).
 
-Sözleşme, web tarafındaki ``lib/format.ts`` → ``parseTrDate`` ile birebir aynıdır:
-sayısal biçim önce denenir, sonra ay adı; hiçbiri tutmazsa ``None`` (hata değil —
+Tek ayrıştırıcı budur; web metni yeniden ayrıştırmaz, ``due_date`` alanını gösterir.
+Sayısal biçim önce denenir, sonra ay adı; hiçbiri tutmazsa ``None`` (hata değil —
 "tarihi bilinmiyor" meşru bir durumdur ve sıralamada sona düşer).
 """
 
@@ -35,8 +35,12 @@ _TR_MONTHS: dict[str, int] = {
     "aralık": 12,
 }
 
-_NUMERIC = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})")
-_NAMED = re.compile(r"(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)\s+(\d{4})")
+# Rakam sınırları: "2026/115.08.2026" gibi bitişik yazımda gün parçalanmasın.
+_NUMERIC = re.compile(r"(?<!\d)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4})(?!\d)")
+# "15 (onbeş) Ağustos 2026": resmî yazıda rakamı yazıyla yineleme yaygındır.
+_NAMED = re.compile(
+    r"(?<!\d)(\d{1,2})\s*(?:\([^)]{1,30}\)\s*)?([A-Za-zÇĞİÖŞÜçğıöşü]+)\s+(\d{4})(?!\d)"
+)
 
 
 def _lower_tr(text: str) -> str:
@@ -54,22 +58,20 @@ def parse_tr_date(text: str) -> date | None:
     """
     trimmed = text.strip()
 
-    numeric = _NUMERIC.search(trimmed)
-    if numeric is not None:
-        day, month, year = (int(part) for part in numeric.groups())
+    for match in _NUMERIC.finditer(trimmed):
+        day, month, year = (int(part) for part in match.groups())
         try:
             return date(year, month, day)
         except ValueError:
-            return None
+            continue  # ör. ihale kayıt numarası "2026/45-..." tarihe benzeyebilir
 
-    named = _NAMED.search(trimmed)
-    if named is not None:
-        day_text, month_word, year_text = named.groups()
+    for match in _NAMED.finditer(trimmed):
+        day_text, month_word, year_text = match.groups()
         named_month = _TR_MONTHS.get(_lower_tr(month_word))
         if named_month is not None:
             try:
                 return date(int(year_text), named_month, int(day_text))
             except ValueError:
-                return None
+                continue
 
     return None

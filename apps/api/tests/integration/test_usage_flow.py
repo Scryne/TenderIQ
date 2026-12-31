@@ -70,6 +70,9 @@ class FakeStorage:
     def download_file(self, key: str, destination: Path) -> None:
         destination.write_bytes(self.objects[key])
 
+    def copy_object(self, source_key: str, target_key: str) -> None:
+        self.objects[target_key] = self.objects[source_key]
+
     def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
         self.deleted.append(key)

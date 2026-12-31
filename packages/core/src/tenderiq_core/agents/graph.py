@@ -26,17 +26,32 @@ from typing import Protocol
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph._node import StateNode  # tip-düzeyi alias; public re-export yok
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import RetryPolicy
+from langgraph.types import (  # type: ignore[attr-defined]  # default_retry_on __all__ dışında
+    RetryPolicy,
+    default_retry_on,
+)
 
 from tenderiq_core.agents.context import AGENT_QUERY_TEMPLATES, AgentName
 from tenderiq_core.agents.state import AgentFinding, ContextChunk, ExtractionState
+from tenderiq_core.llm import LLMNotConfiguredError, LLMRefusalError, SchemaEnforcementError
 from tenderiq_core.logging import get_logger
 
 logger = get_logger("tenderiq.agents.graph")
 
 # LLM geçici hataları (rate limit, ağ) için düğüm-içi yeniden deneme; kalıcı
 # hata Celery'nin faz-düzeyi retry'ına yükselir (çifte katman — ADR-0005).
-DEFAULT_AGENT_RETRY = RetryPolicy(max_attempts=3, initial_interval=1.0, backoff_factor=2.0)
+# Ret ve yapılandırma hatası kalıcıdır; şema ihlali istemci içinde zaten yeniden
+# istenmiştir. Bunları burada tekrarlamak yalnız ücretli çağrı sayısını üçe katlar.
+_NOT_RETRIED = (LLMRefusalError, LLMNotConfiguredError, SchemaEnforcementError)
+
+
+def _retry_agent_error(exc: Exception) -> bool:
+    return not isinstance(exc, _NOT_RETRIED) and default_retry_on(exc)
+
+
+DEFAULT_AGENT_RETRY = RetryPolicy(
+    max_attempts=3, initial_interval=1.0, backoff_factor=2.0, retry_on=_retry_agent_error
+)
 
 _RETRIEVE_NODE = "retrieve_context"
 _FINALIZE_NODE = "finalize"

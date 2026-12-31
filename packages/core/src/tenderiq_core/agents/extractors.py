@@ -16,7 +16,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from tenderiq_core.agents.context import AgentName
-from tenderiq_core.agents.grounding import ElementView, ground_item
+from tenderiq_core.agents.grounding import (
+    ElementView,
+    GroundedSource,
+    GroundingResolution,
+    ground_item,
+)
+from tenderiq_core.agents.numbers import unsupported_numbers
 from tenderiq_core.agents.prompts import (
     AGENT_INSTRUCTIONS,
     PROMPT_VERSION,
@@ -25,6 +31,7 @@ from tenderiq_core.agents.prompts import (
 )
 from tenderiq_core.agents.schemas import (
     DeliverableExtraction,
+    ExtractedItem,
     ExtractionResult,
     RequirementExtraction,
     RiskExtraction,
@@ -35,6 +42,10 @@ from tenderiq_core.llm import StructuredLLM
 from tenderiq_core.logging import get_logger
 
 logger = get_logger("tenderiq.agents.extractors")
+
+# Kullanıcının karar verdiği değeri taşıyan alanlar: içlerindeki sayılar kaynakta
+# geçmelidir (``agents.numbers``).
+_VALUE_FIELDS = ("text", "name", "value_text")
 
 
 class ExtractionRunner:
@@ -75,6 +86,8 @@ class ExtractionRunner:
                 contexts=context,
                 elements_by_seq=self._elements_by_seq,
             )
+            if source.is_grounded:
+                source = self._reject_unsupported_numbers(item, source, context)
             findings.append(
                 AgentFinding(
                     agent=self._name.value,
@@ -93,6 +106,26 @@ class ExtractionRunner:
             ungrounded_count=len(findings) - grounded,
         )
         return findings
+
+    def _reject_unsupported_numbers(
+        self, item: ExtractedItem, source: GroundedSource, contexts: Sequence[ContextChunk]
+    ) -> GroundedSource:
+        """Kaynağında geçmeyen bir sayı taşıyan bulguyu kaynaksız sayar."""
+        chunk = contexts[item.source_index - 1]
+        evidence = f"{chunk.section or ''}\n{chunk.text}"
+        for field in _VALUE_FIELDS:
+            missing = unsupported_numbers(str(getattr(item, field, "")), evidence)
+            if missing:
+                logger.warning(
+                    "bulgu_sayisi_kaynakta_yok",
+                    agent=self._name.value,
+                    field=field,
+                    count=len(missing),
+                )
+                return GroundedSource(
+                    resolution=GroundingResolution.UNGROUNDED, quote=item.source_quote
+                )
+        return source
 
     def _build_prompt(self, context: Sequence[ContextChunk]) -> str:
         parts = [AGENT_INSTRUCTIONS[self._name], "", "Bağlam blokları:"]

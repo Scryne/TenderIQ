@@ -27,6 +27,7 @@ from tenderiq_core.services.quota import enforce_page_quota_sync, set_document_u
 from tenderiq_core.storage import StorageService
 from tenderiq_core.uploads import normalize_content_type
 from tenderiq_worker.db import tenant_session
+from tenderiq_worker.job_errors import DocumentGoneError, EmptyDocumentError
 
 logger = get_logger("tenderiq.worker.parsing")
 
@@ -76,12 +77,14 @@ def run_parsing_phase(job_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
         job = session.get(Job, job_id)
         document = session.get(Document, job.document_id) if job is not None else None
         if document is None:
-            raise RuntimeError(f"Parse fazı: işin dokümanı bulunamadı (job={job_id})")
+            raise DocumentGoneError(f"Parse fazı: işin dokümanı yok (job={job_id})")
         document_id = document.id
         storage_key = document.storage_key
         suffix = _suffix_for(document.content_type, document.filename)
 
     parsed = _download_and_parse(storage_key, suffix)
+    if not parsed.elements:
+        raise EmptyDocumentError(f"Belgeden öğe çıkmadı (document={document_id})")
 
     with tenant_session(tenant_id) as session:
         session.execute(delete(ParsedElementRow).where(ParsedElementRow.document_id == document_id))

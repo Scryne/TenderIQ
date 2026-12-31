@@ -178,8 +178,40 @@ def test_yurt_ici_bolgeler_kapali_bayrakla_acilir(
 ) -> None:
     monkeypatch.setenv("LLM_ALLOW_CROSS_BORDER", "false")
     monkeypatch.setenv("LLM_REGION", region)
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
 
     assert Settings(_env_file=None).llm_region == region
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "nvidia"])
+def test_aktarim_kapaliyken_bulut_saglayici_bolge_beyaniyla_gecemez(
+    provider: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LLM_REGION varsayılanı 'local'dir; bulut sağlayıcı bu beyanla kapıyı geçiyordu."""
+    monkeypatch.setenv("LLM_ALLOW_CROSS_BORDER", "false")
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+
+    with pytest.raises(ValidationError, match="LLM_PROVIDER"):
+        Settings(_env_file=None)
+
+
+def test_aktarim_kapaliyken_yurt_ici_nim_calisir(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kendi barındırılan NIM yurt dışı değildir; kapı onu engellememeli."""
+    monkeypatch.setenv("LLM_ALLOW_CROSS_BORDER", "false")
+    monkeypatch.setenv("LLM_PROVIDER", "nvidia")
+    monkeypatch.setenv("LLM_REGION", "tr")
+    monkeypatch.setenv("NVIDIA_BASE_URL", "https://nim.ornek.com.tr/v1")
+
+    assert Settings(_env_file=None).llm_provider == "nvidia"
+
+
+def test_production_analizsiz_acilmaz(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LLM kapalıyken belge 'incelemeye hazır' ama bulgusuz görünür."""
+    _harden(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "none")
+
+    with pytest.raises(ValidationError, match="LLM_PROVIDER=none"):
+        Settings(_env_file=None)
 
 
 def test_aktarim_acikken_yabanci_bolge_serbest(monkeypatch: pytest.MonkeyPatch) -> None:

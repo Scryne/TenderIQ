@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -51,6 +51,7 @@ from tenderiq_core.models import (
     DocumentKind,
     DocumentStatus,
     Job,
+    JobStatus,
     ParsedElement,
     Requirement,
     RiskFlag,
@@ -620,12 +621,14 @@ async def list_requirements(
 
     Zorunlu grounding (ADR-0006): kaynak ``ParsedElement``e bağlanamayan bulgu
     bu uçtan DÖNMEZ — inner join kaynaksız satırı yapısal olarak dışarıda bırakır.
+    ``Document`` join'i silinmiş belgenin bulgularını eler (yumuşak silme filtresi).
     """
     if await session.get(Tender, tender_id) is None:
         raise NotFoundError("İhale bulunamadı.")
     result = await session.execute(
         select(Requirement, ParsedElement)
         .join(ParsedElement, Requirement.source_element_id == ParsedElement.id)
+        .join(Document, Requirement.document_id == Document.id)
         .where(Requirement.tender_id == tender_id)
         .order_by(Requirement.document_id, Requirement.seq)
     )
@@ -645,6 +648,7 @@ async def list_deliverables(
     result = await session.execute(
         select(Deliverable, ParsedElement)
         .join(ParsedElement, Deliverable.source_element_id == ParsedElement.id)
+        .join(Document, Deliverable.document_id == Document.id)
         .where(Deliverable.tender_id == tender_id)
         .order_by(Deliverable.document_id, Deliverable.seq)
     )
@@ -662,6 +666,7 @@ async def list_risks(tender_id: uuid.UUID, session: TenantSessionDep) -> list[Ri
     result = await session.execute(
         select(RiskFlag, ParsedElement)
         .join(ParsedElement, RiskFlag.source_element_id == ParsedElement.id)
+        .join(Document, RiskFlag.document_id == Document.id)
         .where(RiskFlag.tender_id == tender_id)
         .order_by(RiskFlag.document_id, RiskFlag.seq)
     )
@@ -681,6 +686,7 @@ async def list_timeline(
     result = await session.execute(
         select(TimelineEvent, ParsedElement)
         .join(ParsedElement, TimelineEvent.source_element_id == ParsedElement.id)
+        .join(Document, TimelineEvent.document_id == Document.id)
         .where(TimelineEvent.tender_id == tender_id)
         .order_by(TimelineEvent.document_id, TimelineEvent.seq)
     )
@@ -702,10 +708,92 @@ async def list_compliance(
     result = await session.execute(
         select(ComplianceResult, ParsedElement)
         .join(ParsedElement, ComplianceResult.source_element_id == ParsedElement.id)
+        .join(Document, ComplianceResult.document_id == Document.id)
         .where(ComplianceResult.tender_id == tender_id)
         .order_by(ComplianceResult.document_id, ComplianceResult.seq)
     )
     return [compliance_result_response(row, element) for row, element in result.all()]
+
+
+class DocumentAnalysis(BaseModel):
+    """Bir belgenin analiz sonucu: bitti mi, eksik mi, kaç bulgusu gösterilmiyor."""
+
+    document_id: uuid.UUID
+    filename: str
+    #: ``None``: yükleme tamamlanmadı ya da doğrulamadan geçmedi (iş açılmadı).
+    job_status: JobStatus | None
+    error_message: str | None
+    #: Kaynağa bağlanamadığı için listelenmeyen bulgu sayısı (ADR-0006).
+    unverified_findings: int
+
+
+class TenderAnalysisResponse(BaseModel):
+    """İhale analizinin kapsamı."""
+
+    #: Yüklenen her belge analiz edildi ve hiçbir bulgu gizlenmedi.
+    complete: bool
+    documents: list[DocumentAnalysis]
+
+
+async def load_tender_analysis(
+    session: AsyncSession, tender_id: uuid.UUID
+) -> TenderAnalysisResponse:
+    """Belge başına analiz durumunu ve gizlenen bulgu sayılarını toplar."""
+    documents = (
+        await session.scalars(
+            select(Document).where(Document.tender_id == tender_id).order_by(Document.created_at)
+        )
+    ).all()
+    document_ids = [document.id for document in documents]
+    jobs = await session.scalars(
+        select(Job).where(Job.document_id.in_(document_ids)).order_by(Job.created_at)
+    )
+    latest_job = {job.document_id: job for job in jobs}  # sonuncu kazanır
+    unverified: dict[uuid.UUID, int] = {}
+    for model in (Requirement, Deliverable, RiskFlag, TimelineEvent, ComplianceResult):
+        rows = await session.execute(
+            select(model.document_id, func.count())
+            .where(model.tender_id == tender_id, model.source_element_id.is_(None))
+            .group_by(model.document_id)
+        )
+        for document_id, count in rows.all():
+            unverified[document_id] = unverified.get(document_id, 0) + count
+
+    items: list[DocumentAnalysis] = []
+    for document in documents:
+        job = latest_job.get(document.id)
+        if job is None and document.status is not DocumentStatus.UPLOADED:
+            continue  # hiç kabul edilmemiş yükleme analizin parçası değildir
+        items.append(
+            DocumentAnalysis(
+                document_id=document.id,
+                filename=document.filename,
+                job_status=job.status if job else None,
+                error_message=job.error_message if job else None,
+                unverified_findings=unverified.get(document.id, 0),
+            )
+        )
+    return TenderAnalysisResponse(
+        complete=all(
+            item.job_status is JobStatus.REVIEW_READY and item.unverified_findings == 0
+            for item in items
+        ),
+        documents=items,
+    )
+
+
+@router.get("/{tender_id}/analysis", response_model=TenderAnalysisResponse)
+async def get_tender_analysis(
+    tender_id: uuid.UUID, session: TenantSessionDep
+) -> TenderAnalysisResponse:
+    """Analizin NEYİ kapsadığını söyler: işlenemeyen belge, gizlenen bulgu.
+
+    Bulgu listeleri yalnız başarıyı gösterir; işlenemeyen belgenin yokluğu "sorun
+    yok" gibi okunur. İnceleme ekranı ve dışa aktarılan rapor bu özeti gösterir.
+    """
+    if await session.get(Tender, tender_id) is None:
+        raise NotFoundError("İhale bulunamadı.")
+    return await load_tender_analysis(session, tender_id)
 
 
 async def _tender_snapshot(

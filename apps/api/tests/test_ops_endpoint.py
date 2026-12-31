@@ -99,3 +99,12 @@ def test_pencere_ust_sinirla_dogrulanir(ops_client: TestClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_ascii_disi_token_sunucu_hatasi_degil_401(ops_client: TestClient) -> None:
+    """`compare_digest` ASCII dışı `str` ile TypeError fırlatır; uç 500 dönüyordu."""
+    response = ops_client.get(
+        "/ops/metrics", headers={"Authorization": "Bearer geçersiz".encode("latin-1", "replace")}
+    )
+
+    assert response.status_code == 401

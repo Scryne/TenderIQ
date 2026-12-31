@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 from tenderiq_api.dependencies import PrincipalDep, TenantSessionDep, require_role
 from tenderiq_api.errors import ConflictError, NotFoundError
+from tenderiq_api.routers.v1.tenders import TenderAnalysisResponse, load_tender_analysis
 from tenderiq_core.export import (
     COMPLIANCE_STATUS_LABELS,
     DELIVERABLE_KIND_LABELS,
@@ -46,6 +47,7 @@ from tenderiq_core.models import (
     ComplianceResult,
     Deliverable,
     Document,
+    JobStatus,
     Organization,
     ParsedElement,
     Requirement,
@@ -145,6 +147,22 @@ _EXPORT_SECTIONS: tuple[
 )
 
 
+def _coverage_warnings(analysis: TenderAnalysisResponse) -> tuple[str, ...]:
+    """Raporun kapsamadığı belgeler: okuyan, eksik analizi tam sanmamalı."""
+    warnings: list[str] = []
+    for document in analysis.documents:
+        if document.job_status is JobStatus.FAILED:
+            warnings.append(f"{document.filename} analiz edilemedi; bu rapor onu kapsamıyor.")
+        elif document.job_status is not JobStatus.REVIEW_READY:
+            warnings.append(f"{document.filename} henüz analiz edilmedi; bu rapor onu kapsamıyor.")
+        elif document.unverified_findings:
+            warnings.append(
+                f"{document.filename} belgesinde {document.unverified_findings} bulgu kaynağına "
+                "bağlanamadığı için rapora alınmadı."
+            )
+    return tuple(warnings)
+
+
 async def _collect_report(
     session: Any,
     *,
@@ -181,11 +199,13 @@ async def _collect_report(
         )
         sections.append(ReportSection(title=title, headers=headers, items=items))
 
+    analysis = await load_tender_analysis(session, tender.id)
     return TenderReport(
         organization=organization_name,
         tender_title=tender.title,
         generated_at=datetime.now(_REPORT_TIMEZONE),
         sections=tuple(sections),
+        warnings=_coverage_warnings(analysis),
     )
 
 

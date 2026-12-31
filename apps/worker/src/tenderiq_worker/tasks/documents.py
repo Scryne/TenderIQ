@@ -19,8 +19,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from celery import Task
-from celery.exceptions import MaxRetriesExceededError
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
 
 from tenderiq_core.config import Settings, get_settings
 from tenderiq_core.db.soft_delete import INCLUDE_DELETED
@@ -29,21 +29,23 @@ from tenderiq_core.models import (
     AuditAction,
     Document,
     DocumentStatus,
-    InvalidJobTransitionError,
     Job,
     JobStatus,
     Organization,
     Tender,
     TenderStatus,
 )
+from tenderiq_core.models.job import TERMINAL_JOB_STATUSES
 from tenderiq_core.observability import bind_sentry_tags
 from tenderiq_core.ops import JOB_PHASE_TOTAL, record_job_phase
 from tenderiq_core.queueing import (
+    QUEUE_DEFAULT,
     TASK_APPLY_DUE_SUBSCRIPTION_CHANGES,
     TASK_CLEANUP_STALE_UPLOADS,
     TASK_PROCESS_DOCUMENT,
     TASK_PURGE_DELETED,
     TASK_RECONCILE_SUBSCRIPTIONS,
+    TASK_REQUEUE_STALE_JOBS,
 )
 from tenderiq_core.services.audit import record_audit
 from tenderiq_core.services.deletion import (
@@ -52,12 +54,13 @@ from tenderiq_core.services.deletion import (
     purge_organization_sync,
     purge_tenant_sync,
 )
-from tenderiq_core.services.quota import QuotaExceededError
+from tenderiq_core.services.tender_status import settle_tender_status
 from tenderiq_core.storage import StorageNotConfiguredError
 from tenderiq_worker.celery_app import celery_app
-from tenderiq_worker.db import get_session_factory, tenant_session
+from tenderiq_worker.db import get_session_factory, job_lock, tenant_session
 from tenderiq_worker.extraction import run_extraction_phase
 from tenderiq_worker.indexing import run_indexing_phase
+from tenderiq_worker.job_errors import PERMANENT_ERRORS, DocumentGoneError, user_message
 from tenderiq_worker.parsing import get_storage, run_parsing_phase
 
 logger = get_logger("tenderiq.worker.documents")
@@ -65,6 +68,12 @@ logger = get_logger("tenderiq.worker.documents")
 _MAX_RETRIES = 5
 _BACKOFF_BASE_SECONDS = 5
 _BACKOFF_MAX_SECONDS = 300
+
+# Bu süre boyunca satırı hiç değişmeyen iş sahipsiz sayılır. Sırada bekleyen iş için
+# kısa (yayın kaybolmuştur), yürüyen iş için task'ın sert zaman tavanından (30 dk) ve
+# en uzun backoff'tan belirgin uzun. Mükerrer yayın ``job_lock`` sayesinde zararsızdır.
+_QUEUED_STALE_AFTER = timedelta(minutes=15)
+_RUNNING_STALE_AFTER = timedelta(hours=1)
 
 # Faz sırası ve bir sonraki durum (§5.5).
 _NEXT_STATUS: dict[JobStatus, JobStatus] = {
@@ -117,7 +126,7 @@ def _begin_run(job_id: uuid.UUID, tenant_id: uuid.UUID) -> JobStatus | None:
     İş nihai durumdaysa ``None`` döner (idempotent no-op).
     """
     with tenant_session(tenant_id) as session:
-        job = session.get(Job, job_id)
+        job = session.get(Job, job_id, with_for_update=True)
         if job is None:
             raise JobNotVisibleError(str(job_id))
         if job.is_terminal:
@@ -128,7 +137,7 @@ def _begin_run(job_id: uuid.UUID, tenant_id: uuid.UUID) -> JobStatus | None:
             job.started_at = _utcnow()
             document = session.get(Document, job.document_id)
             if document is not None:
-                tender = session.get(Tender, document.tender_id)
+                tender = session.get(Tender, document.tender_id, with_for_update=True)
                 if tender is not None and tender.status is TenderStatus.DRAFT:
                     tender.status = TenderStatus.ANALYZING
         return job.status
@@ -149,12 +158,14 @@ def _advance(job_id: uuid.UUID, tenant_id: uuid.UUID, current: JobStatus) -> Job
             # değil: retry'lı bir iş kullanıcıya bir kez bekletir ve SLO'nun
             # ("işleme < 10 dk") ölçtüğü şey o bekleyiştir.
             _record_total_duration(job, ok=True)
-            document = session.get(Document, job.document_id)
-            if document is not None:
-                tender = session.get(Tender, document.tender_id)
-                if tender is not None and tender.status is TenderStatus.ANALYZING:
-                    tender.status = TenderStatus.REVIEW_READY
+            _settle_tender(session, job)
     return target
+
+
+def _settle_tender(session: Session, job: Job) -> None:
+    document = session.get(Document, job.document_id)
+    if document is not None:
+        settle_tender_status(session, document.tender_id)
 
 
 def _record_total_duration(job: Job, *, ok: bool) -> None:
@@ -172,16 +183,25 @@ def _record_error(job_id: uuid.UUID, tenant_id: uuid.UUID, exc: Exception, *, fi
             job = session.get(Job, job_id)
             if job is None:
                 return
-            job.error_message = f"{type(exc).__name__}: {exc}"[:2000]
+            job.error_message = user_message(exc, final=final)
             if final and not job.is_terminal:
                 job.transition_to(JobStatus.FAILED)
                 job.finished_at = _utcnow()
                 _record_total_duration(job, ok=False)
+                _settle_tender(session, job)
     except Exception:  # hata kaydı, asıl hatayı gölgelememeli
         logger.error("hata_kaydi_basarisiz", job_id=str(job_id), exc_info=True)
 
 
 def _run_pipeline(job_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
+    with job_lock(job_id) as acquired:
+        if not acquired:
+            logger.info("is_zaten_yurutuluyor", job_id=str(job_id))
+            return "already_running"
+        return _run_phases(job_id, tenant_id)
+
+
+def _run_phases(job_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
     status = _begin_run(job_id, tenant_id)
     if status is None:
         return "already_terminal"
@@ -213,10 +233,15 @@ def process_document(self: Task, *, job_id: str, tenant_id: str) -> str:
     job_token = job_id_var.set(job_id)
     try:
         return _run_pipeline(job_uuid, tenant_uuid)
-    except (InvalidJobTransitionError, QuotaExceededError) as exc:
-        # Kalıcı hatalar — retry anlamsız, iş doğrudan failed'e çekilir:
-        # durum makinesi ihlali (programlama hatası) veya dönem kotası aşımı
-        # (yeniden denemek aynı sonucu verir; dönem dönene kadar geçmez).
+    except DocumentGoneError as exc:
+        # Kullanıcı belgeyi sildi: hata değil, işin konusu kalmadı.
+        logger.info("is_belgesi_silinmis", job_id=job_id)
+        _record_error(job_uuid, tenant_uuid, exc, final=True)
+        return "document_gone"
+    except PERMANENT_ERRORS as exc:
+        # Yeniden denemek aynı sonucu verir (kota, bütçe, model reddi, durum
+        # makinesi ihlali); iş doğrudan failed'e çekilir.
+        logger.warning("islem_kalici_hatasi", job_id=job_id, error=str(exc), exc_info=True)
         _record_error(job_uuid, tenant_uuid, exc, final=True)
         raise
     except Exception as exc:
@@ -226,13 +251,15 @@ def process_document(self: Task, *, job_id: str, tenant_id: str) -> str:
             retries=self.request.retries,
             error=str(exc),
         )
+        # Deneme tükendi mi AÇIKÇA sorulur: ``retry(exc=...)`` son denemede
+        # ``MaxRetriesExceededError`` değil, verilen istisnanın kendisini yükseltir.
+        if self.request.retries >= _MAX_RETRIES:
+            logger.error("islem_denemeleri_tukendi", job_id=job_id, exc_info=True)
+            _record_error(job_uuid, tenant_uuid, exc, final=True)
+            raise
         # Ara hata da kayda geçer: kullanıcı SSE'de işi sebepsiz takılı görmez.
         _record_error(job_uuid, tenant_uuid, exc, final=False)
-        try:
-            raise self.retry(exc=exc, countdown=_backoff_seconds(self.request.retries)) from exc
-        except MaxRetriesExceededError:
-            _record_error(job_uuid, tenant_uuid, exc, final=True)
-            raise exc from None
+        raise self.retry(exc=exc, countdown=_backoff_seconds(self.request.retries)) from exc
     finally:
         tenant_id_var.reset(tenant_token)
         job_id_var.reset(job_token)
@@ -255,10 +282,14 @@ def cleanup_stale_uploads() -> int:
         stale_keys: list[str] = []
         with tenant_session(tenant_id) as session:
             stale_documents = session.scalars(
-                select(Document).where(
+                select(Document)
+                .where(
                     Document.status == DocumentStatus.PENDING_UPLOAD,
                     Document.created_at < cutoff,
                 )
+                # O anda tamamlanmakta olan yükleme atlanır; kilitsiz süpürme onu
+                # tamamlandıktan SONRA failed yapıp dosyasını silerdi.
+                .with_for_update(skip_locked=True)
             ).all()
             for document in stale_documents:
                 document.status = DocumentStatus.FAILED
@@ -270,6 +301,53 @@ def cleanup_stale_uploads() -> int:
     if expired_total:
         logger.info("yarim_yukleme_temizligi", count=expired_total)
     return expired_total
+
+
+@celery_app.task(name=TASK_REQUEUE_STALE_JOBS)
+def requeue_stale_jobs() -> int:
+    """Yayını kaybolan işleri yeniden kuyruğa verir.
+
+    İş satırı commit edilir, SONRA kuyruğa yayınlanır; arada broker düşerse iş
+    sonsuza dek "sırada" görünür. Aynı şey, host'uyla birlikte ölen worker'ın
+    yarıda bıraktığı iş için de geçerlidir. ``updated_at`` tazelenir: iş her eşikte
+    en fazla bir kez yeniden yayınlanır.
+    """
+    now = _utcnow()
+    factory = get_session_factory()
+    with factory() as session:
+        tenant_ids = list(session.scalars(select(Organization.id)))
+    total = 0
+    for tenant_id in tenant_ids:
+        with tenant_session(tenant_id) as session:
+            jobs = session.scalars(
+                select(Job)
+                .where(
+                    or_(
+                        and_(
+                            Job.status == JobStatus.QUEUED,
+                            Job.updated_at < now - _QUEUED_STALE_AFTER,
+                        ),
+                        and_(
+                            Job.status.not_in((JobStatus.QUEUED, *TERMINAL_JOB_STATUSES)),
+                            Job.updated_at < now - _RUNNING_STALE_AFTER,
+                        ),
+                    )
+                )
+                .with_for_update(skip_locked=True)
+            ).all()
+            job_ids = [job.id for job in jobs]
+            for job in jobs:
+                job.updated_at = now
+        for job_id in job_ids:
+            celery_app.send_task(
+                TASK_PROCESS_DOCUMENT,
+                kwargs={"job_id": str(job_id), "tenant_id": str(tenant_id)},
+                queue=QUEUE_DEFAULT,
+            )
+        total += len(job_ids)
+    if total:
+        logger.warning("sahipsiz_isler_yeniden_kuyruklandi", count=total)
+    return total
 
 
 def _delete_objects_best_effort(keys: list[str]) -> None:
@@ -458,12 +536,23 @@ def reconcile_subscriptions() -> int:
     async def _run() -> int:
         engine = create_engine(settings)
         async_factory = create_session_factory(engine)
+        drift = 0
         try:
-            async with async_factory() as async_session, async_session.begin():
-                report = await billing_service.reconcile_subscriptions(
-                    async_session, provider, tenant_ids=tenant_ids
-                )
-            return report.drift
+            for tenant_id in tenant_ids:
+                # Kiracı başına ayrı transaction: birinin hatası ötekilerin
+                # onarımını geri sarmaz, satır kilitleri sağlayıcı çağrıları
+                # boyunca bütün kiracılarda birikmez.
+                try:
+                    async with async_factory() as async_session, async_session.begin():
+                        report = await billing_service.reconcile_subscriptions(
+                            async_session, provider, tenant_ids=[tenant_id]
+                        )
+                except Exception:
+                    logger.error("mutabakat_kiraci_hatasi", tenant_id=str(tenant_id), exc_info=True)
+                    drift += 1
+                else:
+                    drift += report.drift
+            return drift
         finally:
             await engine.dispose()
 
@@ -500,12 +589,21 @@ def apply_due_subscription_changes() -> int:
     async def _run() -> int:
         engine = create_engine(settings)
         async_factory = create_session_factory(engine)
+        applied = 0
         try:
-            async with async_factory() as async_session, async_session.begin():
-                report = await billing_service.apply_due_subscription_changes(
-                    async_session, tenant_ids=tenant_ids
-                )
-            return report.applied
+            for tenant_id in tenant_ids:
+                try:
+                    async with async_factory() as async_session, async_session.begin():
+                        report = await billing_service.apply_due_subscription_changes(
+                            async_session, tenant_ids=[tenant_id]
+                        )
+                except Exception:  # bir kiracının hatası ötekileri geri sarmaz
+                    logger.error(
+                        "donem_sonu_kiraci_hatasi", tenant_id=str(tenant_id), exc_info=True
+                    )
+                else:
+                    applied += report.applied
+            return applied
         finally:
             await engine.dispose()
 

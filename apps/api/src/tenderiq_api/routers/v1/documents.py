@@ -30,10 +30,11 @@ from tenderiq_api.errors import (
     QuotaExceededError,
     ValidationFailedError,
 )
-from tenderiq_api.routers.v1.jobs import JobResponse
+from tenderiq_api.routers.v1.jobs import JobResponse, publish_job
 from tenderiq_api.routers.v1.tenders import DocumentResponse
 from tenderiq_core.db.tenant import set_tenant_context
 from tenderiq_core.formatting import format_bytes_tr
+from tenderiq_core.logging import get_logger
 from tenderiq_core.models import (
     AuditAction,
     Document,
@@ -44,11 +45,23 @@ from tenderiq_core.models import (
 )
 from tenderiq_core.services import quota, storage_quota
 from tenderiq_core.services.audit import record_audit
+from tenderiq_core.services.tender_status import settle_tender_status
+from tenderiq_core.storage import verified_storage_key
 from tenderiq_core.uploads import MAGIC_PROBE_LENGTH, matches_magic_bytes
+
+logger = get_logger("tenderiq.api.documents")
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 _writer = Depends(require_role(Role.ADMIN, Role.MEMBER))
+
+
+def _size_rejection(size_bytes: int, max_bytes: int) -> str | None:
+    if size_bytes > max_bytes:
+        return "Dosya boyutu izin verilen sınırı aşıyor."
+    if size_bytes == 0:
+        return "Yüklenen dosya boş."
+    return None
 
 
 class DocumentCompleteResponse(BaseModel):
@@ -113,6 +126,7 @@ async def complete_upload(
     storage_exceeded: storage_quota.StorageQuotaExceededError | None = None
     response: DocumentCompleteResponse | None = None
     job_to_enqueue: Job | None = None
+    orphaned_upload_key: str | None = None
 
     async with session.begin():
         await set_tenant_context(session, principal.tenant_id)
@@ -144,11 +158,21 @@ async def complete_upload(
             if info is None:
                 raise ConflictError("Dosya nesne depolamada bulunamadı; yükleme tamamlanmamış.")
 
-            if info.size_bytes > settings.upload_max_size_bytes:
-                rejection_reason = "Dosya boyutu izin verilen sınırı aşıyor."
-            elif info.size_bytes == 0:
-                rejection_reason = "Yüklenen dosya boş."
-            else:
+            upload_key = document.storage_key
+            rejection_reason = _size_rejection(info.size_bytes, settings.upload_max_size_bytes)
+            if rejection_reason is None:
+                # Denetimler, istemcinin artık yazamayacağı kopya üzerinde yapılır:
+                # imzalı yükleme URL'i hâlâ geçerlidir ve ilk anahtardaki dosya
+                # denetimden sonra değiştirilebilir (bkz. verified_storage_key).
+                document.storage_key = verified_storage_key(upload_key)
+                await asyncio.to_thread(storage.copy_object, upload_key, document.storage_key)
+                orphaned_upload_key = upload_key
+                copied = await asyncio.to_thread(storage.head_object, document.storage_key)
+                if copied is None:
+                    raise ConflictError("Dosya nesne depolamada bulunamadı; yeniden deneyin.")
+                info = copied
+                rejection_reason = _size_rejection(info.size_bytes, settings.upload_max_size_bytes)
+            if rejection_reason is None:
                 head = await asyncio.to_thread(
                     storage.read_prefix, document.storage_key, length=MAGIC_PROBE_LENGTH
                 )
@@ -232,6 +256,11 @@ async def complete_upload(
                 )
 
     # Transaction commit edildi; başarısızlık kalıcı, iş güvenle kuyruklanabilir.
+    if orphaned_upload_key is not None:
+        try:
+            await asyncio.to_thread(storage.delete_object, orphaned_upload_key)
+        except Exception:  # artık nesne yer kaplar ama yükleme sonucunu bozmaz
+            logger.warning("yukleme_artigi_silinemedi", exc_info=True)
     if quota_exceeded is not None:
         raise QuotaExceededError(
             (rejection_reason or "Aylık kotanız dolu.")
@@ -263,7 +292,7 @@ async def complete_upload(
         raise ValidationFailedError(rejection_reason)
     assert response is not None  # noqa: S101 - tip daraltma
     if job_to_enqueue is not None:
-        enqueue(job_to_enqueue.id, principal.tenant_id)
+        await publish_job(enqueue, job_to_enqueue.id, principal.tenant_id)
     return response
 
 
@@ -281,10 +310,9 @@ async def delete_document(
     dosya bu aşamada DURUR; saklama penceresi dolunca zamanlanmış iş hem satırı
     hem dosyayı kalıcı siler (KVKK §8.3).
 
-    Not: bu dokümandan çıkarılmış bulgular da okuma yollarından düşmez — onlar
-    ``document_id``'ye bağlıdır ve kalıcı silmede CASCADE ile giderler. Bulguların
-    anında gizlenmesi gerekiyorsa ihale silinmelidir; tek doküman silme, hatalı
-    yüklemeyi geri almak içindir.
+    Bu dokümandan çıkarılmış bulgular da okuma yollarından düşer (liste uçları,
+    panel ve rapor dokümana join'lenir): yanlış yüklenen bir şartnamenin gereksinimi
+    ihalenin gereksinimi gibi görünmemelidir. Kalıcı silmede CASCADE ile giderler.
     """
     document = await session.get(Document, document_id)
     if document is None:
@@ -300,4 +328,7 @@ async def delete_document(
         actor_user_id=principal.user_id,
         meta={"filename": document.filename, "tender_id": str(document.tender_id)},
     )
+    # Silinen belge ihalenin beklediği son işse ihale analizde takılı kalmasın.
+    tender_id = document.tender_id
+    await session.run_sync(lambda sync: settle_tender_status(sync, tender_id))
     await session.flush()

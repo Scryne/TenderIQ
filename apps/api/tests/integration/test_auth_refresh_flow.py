@@ -142,3 +142,29 @@ def test_gecersiz_refresh_token_reddedilir(api_client: TestClient) -> None:
     bad = api_client.post("/api/v1/auth/refresh", json={"refresh_token": "gecersiz.token.xyz"})
     assert bad.status_code == 401
     assert bad.json()["error"]["code"] == "unauthorized"
+
+
+def test_redis_kesintisi_oturumu_gecersiz_saymaz(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kesinti 503'tür: 401 dönseydi istemci geçerli oturumun cookie'lerini silerdi."""
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    from tenderiq_api.routers.v1 import auth as auth_router
+
+    _register(api_client, slug="rt-kesinti", email="rt-kesinti@org.com")
+    body = _login_or_skip(api_client, email="rt-kesinti@org.com")
+
+    async def _down(*args: object, **kwargs: object) -> object:
+        raise RedisConnectionError("baglanti yok")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(auth_router.refresh_tokens, "rotate_refresh_token", _down)
+        response = api_client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": body["refresh_token"]}
+        )
+    assert response.status_code == 503, response.text
+
+    # Kesinti geçince aynı token hâlâ kullanılabilir.
+    after = api_client.post("/api/v1/auth/refresh", json={"refresh_token": body["refresh_token"]})
+    assert after.status_code == 200, after.text

@@ -409,6 +409,12 @@ class Settings(BaseSettings):
                     "bir e-postayla açılan hesap, doküman yükleyerek OCR/LLM maliyeti "
                     "üretebilir ve adresin sahibi bundan habersizdir."
                 )
+            if self.llm_provider == "none":
+                raise ValueError(
+                    "Production'da LLM_PROVIDER=none olamaz: belgeler 'incelemeye hazır' "
+                    "görünür ama HİÇ analiz edilmez; boş bulgu listesi kullanıcıya 'sorun "
+                    "yok' diye okunur. Gerçek bir sağlayıcı seçin."
+                )
             if self.email_provider == "logging":
                 raise ValueError(
                     "Production'da EMAIL_PROVIDER=logging olamaz: e-posta gönderilmez "
@@ -473,6 +479,17 @@ class Settings(BaseSettings):
                 "bu kurulum yurt dışına aktarım yapmayacağını beyan ediyor. Yurt içi bir "
                 f"sağlayıcı seçin ({', '.join(sorted(_DOMESTIC_LLM_REGIONS))}) veya aktarımın "
                 "hukuki dayanağını kurup (ADR-0013: standart sözleşme) bayrağı açın."
+            )
+        sends_abroad = self.llm_provider == "anthropic" or (
+            # Kendi barındırılan NIM olabilir; yalnız NVIDIA'nın bulut adresi yurt dışıdır.
+            self.llm_provider == "nvidia" and "nvidia.com" in self.nvidia_base_url
+        )
+        if not self.llm_allow_cross_border and sends_abroad:
+            raise ValueError(
+                f"LLM_ALLOW_CROSS_BORDER=false iken LLM_PROVIDER='{self.llm_provider}' olamaz: "
+                "bu sağlayıcı belge içeriğini yurt dışındaki API'sine gönderir; LLM_REGION "
+                "beyanı bunu değiştirmez. LLM_PROVIDER=ollama kullanın veya aktarımın hukuki "
+                "dayanağını kurup (ADR-0013) bayrağı açın."
             )
         return self
 

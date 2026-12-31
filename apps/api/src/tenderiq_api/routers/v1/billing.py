@@ -80,6 +80,21 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 _admin = Depends(require_role(Role.ADMIN))
 
 
+def _provider_unavailable(exc: BillingError) -> AppError:
+    """Sağlayıcı hatasını loglar; kullanıcıya iç ayrıntı taşımayan metin döndürür.
+
+    ``BillingError`` metni sağlayıcı kodu, yapılandırma adı ve iç belge yolu
+    içerebilir; bunlar müşterinin işine yaramaz.
+    """
+    logger.error("odeme_saglayicisi_hatasi", error=str(exc))
+    return AppError(
+        "Ödeme sağlayıcısı isteği tamamlayamadı; aboneliğiniz değişmedi. "
+        "Birkaç dakika sonra yeniden deneyin.",
+        code=ErrorCode.INTERNAL_ERROR,
+        status_code=503,
+    )
+
+
 def _provider(settings: SettingsDep) -> BillingProvider:
     """Yapılandırılmış sağlayıcıyı üretir; bağlı değilse 503.
 
@@ -94,7 +109,7 @@ def _provider(settings: SettingsDep) -> BillingProvider:
             settings=settings,
         )
     except BillingError as exc:
-        raise AppError(str(exc), code=ErrorCode.INTERNAL_ERROR, status_code=503) from exc
+        raise _provider_unavailable(exc) from exc
 
 
 class PlanInfo(BaseModel):
@@ -342,7 +357,7 @@ async def create_checkout(
         raise ConflictError(str(exc)) from exc
     except BillingError as exc:
         # Sağlayıcı reddetti/ulaşılamadı: hiçbir şey commit edilmedi.
-        raise AppError(str(exc), code=ErrorCode.INTERNAL_ERROR, status_code=503) from exc
+        raise _provider_unavailable(exc) from exc
 
     if result.subscription is not None and result.previous_plan is not None:
         record_audit(
@@ -393,7 +408,7 @@ async def cancel_subscription(
     except billing_service.SubscriptionStateError as exc:
         raise ConflictError(str(exc)) from exc
     except BillingError as exc:
-        raise AppError(str(exc), code=ErrorCode.INTERNAL_ERROR, status_code=503) from exc
+        raise _provider_unavailable(exc) from exc
 
     record_audit(
         session,
@@ -446,7 +461,7 @@ async def resume_subscription(
     except billing_service.SubscriptionStateError as exc:
         raise ConflictError(str(exc)) from exc
     except BillingError as exc:
-        raise AppError(str(exc), code=ErrorCode.INTERNAL_ERROR, status_code=503) from exc
+        raise _provider_unavailable(exc) from exc
 
     record_audit(
         session,
@@ -654,7 +669,7 @@ async def billing_webhook(
         )
         raise ValidationFailedError("Webhook doğrulanamadı.") from exc
     except BillingError as exc:
-        raise AppError(str(exc), code=ErrorCode.INTERNAL_ERROR, status_code=503) from exc
+        raise _provider_unavailable(exc) from exc
 
     try:
         async with session.begin():

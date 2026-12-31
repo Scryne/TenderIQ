@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime
 
@@ -9,6 +10,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
 from tenderiq_api.dependencies import (
+    DocumentJobEnqueuer,
     EnqueueDep,
     PrincipalDep,
     SessionDep,
@@ -17,12 +19,31 @@ from tenderiq_api.dependencies import (
 )
 from tenderiq_api.errors import ConflictError, NotFoundError
 from tenderiq_core.db.tenant import set_tenant_context
+from tenderiq_core.logging import get_logger
 from tenderiq_core.models import AuditAction, Job, JobStatus, Role
 from tenderiq_core.services.audit import record_audit
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
+logger = get_logger("tenderiq.api.jobs")
+
 _writer = Depends(require_role(Role.ADMIN, Role.MEMBER))
+
+
+async def publish_job(
+    enqueue: DocumentJobEnqueuer, job_id: uuid.UUID, tenant_id: uuid.UUID
+) -> None:
+    """İşi kuyruğa yayınlar; broker erişilemezse isteği BOZMAZ.
+
+    İş satırı bu noktada commit edilmiştir. Hatayı kullanıcıya 500 olarak vermek
+    yüklemenin başarısız olduğunu söylerdi; oysa iş "sırada" ve
+    ``requeue_stale_jobs`` onu birkaç dakika içinde yeniden yayınlar. Yayın
+    eşzamanlı (blocking) olduğundan olay döngüsünün dışında yapılır.
+    """
+    try:
+        await asyncio.to_thread(enqueue, job_id, tenant_id)
+    except Exception:
+        logger.error("is_yayinlanamadi", job_id=str(job_id), exc_info=True)
 
 
 class JobResponse(BaseModel):
@@ -83,5 +104,5 @@ async def retry_job(
         await session.flush()
         response = JobResponse.model_validate(job)
 
-    enqueue(job.id, principal.tenant_id)
+    await publish_job(enqueue, job.id, principal.tenant_id)
     return response

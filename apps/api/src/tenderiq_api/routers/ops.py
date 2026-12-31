@@ -94,7 +94,7 @@ def _require_ops_token(authorization: str | None) -> None:
         raise UnauthorizedError("Ops token'ı gerekli.")
     presented = header[len(_BEARER_PREFIX) :].strip()
     # Sabit-zamanlı karşılaştırma: token uzunluğu/önekini zamanlama ile sızdırmaz.
-    if not secrets.compare_digest(presented, configured):
+    if not secrets.compare_digest(presented.encode(), configured.encode()):
         raise UnauthorizedError("Ops token'ı geçersiz.")
 
 

@@ -202,3 +202,20 @@ def test_xlsx_icerik_degistirilmeden_korunur() -> None:
 
     assert sheet.cell(row=2, column=1).value == _DDE_PAYLOAD
     assert workbook["Özet"].cell(row=4, column=2).value == _DDE_PAYLOAD
+
+
+def test_eksik_kapsam_iki_bicimde_de_yazilir() -> None:
+    """Analiz edilemeyen belge raporda anılmazsa eksik rapor tam sanılır."""
+    from dataclasses import replace
+
+    from docx import Document
+    from openpyxl import load_workbook
+
+    warning = "teknik.pdf analiz edilemedi; bu rapor onu kapsamıyor."
+    report = replace(_report(), warnings=(warning,))
+
+    document = Document(BytesIO(build_docx_report(report)))
+    assert warning in [p.text for p in document.paragraphs]
+
+    summary = load_workbook(BytesIO(build_xlsx_report(report)))["Özet"]
+    assert warning in [cell.value for row in summary.iter_rows() for cell in row]

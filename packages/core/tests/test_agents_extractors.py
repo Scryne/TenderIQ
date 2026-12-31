@@ -230,3 +230,27 @@ def test_bos_baglamda_llm_cagrilmaz() -> None:
     runner = _runners(llm)[AgentName.REQUIREMENTS]
     assert runner.run([]) == []
     assert llm.calls == []
+
+
+def test_kaynakta_olmayan_sayi_kaynakli_gosterilmez() -> None:
+    """Alıntı birebir doğru, aktarılan sayı yanlış: bulgu kaynağa bağlı sayılmamalı."""
+    llm = FakeLLM(
+        {
+            RequirementExtraction: RequirementExtraction.model_validate(
+                {
+                    "items": [
+                        {
+                            "text": "ISO 9002 kalite belgesi sunulmalıdır.",
+                            "kind": "administrative",
+                            "is_mandatory": True,
+                            "source_index": 1,
+                            "source_quote": "ISO 9001 kalite belgesi sunmak zorundadır",
+                        }
+                    ]
+                }
+            )
+        }
+    )
+    findings = _runners(llm)[AgentName.REQUIREMENTS].run([_chunk()])
+    assert findings[0].source is not None
+    assert findings[0].source.resolution is GroundingResolution.UNGROUNDED
