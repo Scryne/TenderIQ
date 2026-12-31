@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Self
@@ -24,6 +25,13 @@ _DOMESTIC_LLM_REGIONS = frozenset({"local", "tr"})
 _BILLING_ENVS = frozenset({"sandbox", "live"})
 
 
+# Yerel `.env` dosyasının yolu. Testler ve E2E bunu BOŞ geçerek dosyayı devre
+# dışı bırakır: geliştiricinin `.env`i gerçek sağlayıcı anahtarları taşır ve
+# okunması, bir testin dış servise çıkması demektir (tek tek alan ezmek yetmez,
+# yeni eklenen her anahtar aynı deliği yeniden açar).
+_ENV_FILE = os.environ.get("TENDERIQ_ENV_FILE", ".env") or None
+
+
 class Environment(StrEnum):
     """Çalışma ortamları."""
 
@@ -36,7 +44,7 @@ class Settings(BaseSettings):
     """Merkezî ayarlar. Alanlar env değişkenlerinden (case-insensitive) okunur."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_ENV_FILE,
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",

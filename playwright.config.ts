@@ -56,6 +56,9 @@ const STORAGE_ORIGIN = "http://127.0.0.1:9";
 
 /** Her iki API örneğinin paylaştığı, dışa çıkışı kapatan ortam. */
 const apiEnv: Record<string, string> = {
+  // `.env` hiç okunmaz: gerçek anahtarlar (LLM, Sentry, Langfuse) taşır.
+  TENDERIQ_ENV_FILE: "",
+  LLM_PROVIDER: "none",
   EMAIL_PROVIDER: "memory",
   BILLING_PROVIDER: "fake",
   // İmzalı URL'ler bu endpoint'e göre üretilir; web tarafındaki

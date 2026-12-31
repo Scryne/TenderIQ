@@ -35,10 +35,14 @@ async def main() -> None:
 asyncio.run(main())
 `;
 
+/** Python alt süreçleri de geliştiricinin `.env`ini okumaz (bkz. playwright.config). */
+const env = { ...process.env, TENDERIQ_ENV_FILE: "" };
+
 export default function globalSetup(): void {
   try {
     const output = execFileSync("uv", ["run", "python", "-c", SCRIPT], {
       encoding: "utf-8",
+      env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     process.stdout.write(`[e2e] ${output.trim()}\n`);
@@ -62,6 +66,7 @@ export default function globalSetup(): void {
   // sebebini aramak zaman kaybıdır.
   execFileSync("uv", ["run", "python", "scripts/seed_e2e.py"], {
     encoding: "utf-8",
+    env,
     stdio: ["ignore", "pipe", "inherit"],
   });
   process.stdout.write("[e2e] tohum verisi istenen duruma getirildi\n");

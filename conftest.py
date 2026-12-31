@@ -4,12 +4,36 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+
+# `.env` testlerde HİÇ okunmaz (gerçek anahtarlar taşır). Ayar modülü yolu import
+# anında çözdüğü için bu satır her `tenderiq_core` importundan ÖNCE durmalıdır.
+os.environ["TENDERIQ_ENV_FILE"] = ""
+# Kabuktan miras kalan sağlayıcı anahtarları da düşürülür: `.env`i kapatmak,
+# `export ANTHROPIC_API_KEY=...` yapılmış bir kabuğu korumaz.
+for _key in (
+    "ANTHROPIC_API_KEY",
+    "NVIDIA_API_KEY",
+    "RESEND_API_KEY",
+    "RESEND_WEBHOOK_SECRET",
+    "IYZICO_API_KEY",
+    "IYZICO_SECRET_KEY",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "SENTRY_DSN",
+    "OBJECT_STORAGE_ACCESS_KEY_ID",
+    "OBJECT_STORAGE_SECRET_ACCESS_KEY",
+):
+    os.environ.pop(_key, None)
 
 # Windows'ta psycopg async, ProactorEventLoop ile çalışmaz; selector şart.
 if sys.platform == "win32":
@@ -22,20 +46,30 @@ APP_PASSWORD = "tenderiq_app"
 TEST_AUTH_SECRET = "test-secret-please-change-in-prod"
 
 
-@pytest.fixture(scope="session")
-def app_database_url() -> Iterator[str]:
-    """Entegrasyon testleri: pgvector container + migration + non-superuser app rolü.
+@contextmanager
+def _external_database(server_url: str) -> Iterator[str]:
+    """Hazır bir PostgreSQL sunucusunda koşuya özel, sonunda SİLİNEN veritabanı.
 
-    Migration'lar ayrıcalıklı rolle uygulanır; uygulama RLS'ye tabi `tenderiq_app`
-    rolüyle bağlanır (bkz. ADR-0003). Süper-kullanıcı RLS'yi baypas ederdi.
+    Docker'sız geliştirme içindir. Yalnız kendi yarattığı veritabanına dokunur.
     """
+    from sqlalchemy import create_engine, make_url, text
+
+    name = f"tenderiq_test_{os.getpid()}_{secrets.token_hex(3)}"
+    server = create_engine(server_url, isolation_level="AUTOCOMMIT")
+    with server.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    try:
+        yield make_url(server_url).set(database=name).render_as_string(hide_password=False)
+    finally:
+        with server.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        server.dispose()
+
+
+@contextmanager
+def _container_database() -> Iterator[str]:
+    """Varsayılan yol (CI): pgvector container'ı."""
     postgres_container = pytest.importorskip("testcontainers.postgres").PostgresContainer
-    from alembic import command
-    from alembic.config import Config
-    from sqlalchemy import create_engine, text
-
-    from tenderiq_core.config import get_settings
-
     with postgres_container(
         "pgvector/pgvector:pg16",
         username="tenderiq",
@@ -43,7 +77,28 @@ def app_database_url() -> Iterator[str]:
         dbname="tenderiq",
         driver="psycopg",
     ) as postgres:
-        admin_url = postgres.get_connection_url()
+        yield postgres.get_connection_url()
+
+
+@pytest.fixture(scope="session")
+def app_database_url() -> Iterator[str]:
+    """Entegrasyon testleri: PostgreSQL + migration + non-superuser app rolü.
+
+    Migration'lar ayrıcalıklı rolle uygulanır; uygulama RLS'ye tabi `tenderiq_app`
+    rolüyle bağlanır (bkz. ADR-0003). Süper-kullanıcı RLS'yi baypas ederdi.
+
+    `TEST_DATABASE_SERVER_URL` (ayrıcalıklı rol, `postgresql+psycopg://…`) verilirse
+    Docker yerine o sunucuda geçici bir veritabanı açılır.
+    """
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, make_url, text
+
+    from tenderiq_core.config import get_settings
+
+    server_url = os.environ.get("TEST_DATABASE_SERVER_URL")
+    database = _external_database(server_url) if server_url else _container_database()
+    with database as admin_url:
         os.environ["DATABASE_ADMIN_URL"] = admin_url
         os.environ["DATABASE_URL"] = admin_url
         get_settings.cache_clear()
@@ -54,7 +109,12 @@ def app_database_url() -> Iterator[str]:
 
         admin_engine = create_engine(admin_url)
         with admin_engine.begin() as conn:
-            conn.execute(text(f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}'"))
+            # Rol sunucu genelindedir: paylaşılan sunucuda zaten var olabilir.
+            role_exists = conn.execute(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :name"), {"name": APP_ROLE}
+            ).scalar()
+            if not role_exists:
+                conn.execute(text(f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}'"))
             conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {APP_ROLE}"))
             conn.execute(
                 text(
@@ -64,9 +124,11 @@ def app_database_url() -> Iterator[str]:
             )
         admin_engine.dispose()
 
-        host = postgres.get_container_host_ip()
-        port = postgres.get_exposed_port(5432)
-        app_url = f"postgresql+psycopg://{APP_ROLE}:{APP_PASSWORD}@{host}:{port}/tenderiq"
+        app_url = (
+            make_url(admin_url)
+            .set(username=APP_ROLE, password=APP_PASSWORD)
+            .render_as_string(hide_password=False)
+        )
         try:
             yield app_url
         finally:
@@ -109,7 +171,7 @@ def api_client(app_database_url: str) -> Iterator[TestClient]:
         redis_client = redis_sync.Redis.from_url(get_settings().redis_url)
         stale_keys = [
             key
-            for pattern in ("rl:*", "rt:*", "rtfam:*", "ops:*")
+            for pattern in ("rl:*", "rt:*", "rtfam:*", "rtused:*", "rtuser:*", "ott:*", "ops:*")
             for key in redis_client.scan_iter(pattern)
         ]
         if stale_keys:
