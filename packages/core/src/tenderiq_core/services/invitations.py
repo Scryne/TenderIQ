@@ -129,11 +129,16 @@ async def create_invitation(
     return invitation, token
 
 
-async def _load_pending(session: AsyncSession, *, token: str) -> Invitation:
-    """Token'a karşılık gelen daveti yükler ve PENDING + süresi geçmemiş olduğunu doğrular."""
-    invitation: Invitation | None = await session.scalar(
-        select(Invitation).where(Invitation.token_hash == _hash_token(token))
-    )
+async def _load_pending(session: AsyncSession, *, token: str, lock: bool = False) -> Invitation:
+    """Token'a karşılık gelen daveti yükler ve PENDING + süresi geçmemiş olduğunu doğrular.
+
+    ``lock``: kabul yolu satırı kilitler; kilitsiz iki eşzamanlı istek aynı tek
+    kullanımlık daveti iki kez harcayabilirdi.
+    """
+    statement = select(Invitation).where(Invitation.token_hash == _hash_token(token))
+    if lock:
+        statement = statement.with_for_update()
+    invitation: Invitation | None = await session.scalar(statement)
     if invitation is None:
         raise InvitationNotFoundError
     if invitation.status is not InvitationStatus.PENDING:
@@ -146,6 +151,27 @@ async def _load_pending(session: AsyncSession, *, token: str) -> Invitation:
     return invitation
 
 
+async def _open_organization(session: AsyncSession, invitation: Invitation) -> Organization:
+    """Davetin organizasyonu; kapatılmışsa (yumuşak silme) davet de geçersizdir."""
+    organization = await session.scalar(
+        select(Organization).where(Organization.id == invitation.organization_id)
+    )
+    if organization is None:
+        raise InvitationNotFoundError
+    return organization
+
+
+async def _verified_account(session: AsyncSession, *, email: str) -> tuple[User | None, bool]:
+    """(hesap, sahipliği kanıtlanmış mı).
+
+    Doğrulanmamış hesabın parolasını, adresin sahibi değil BAŞKASI belirlemiş
+    olabilir. Böyle bir hesaba parola sorulmadan üyelik eklemek, davetli adına
+    önceden hesap açan birine organizasyonun verisini açardı.
+    """
+    account: User | None = await session.scalar(select(User).where(func.lower(User.email) == email))
+    return account, account is not None and account.email_verified
+
+
 @dataclass(frozen=True)
 class InvitationPreview:
     """Kabul ekranı için davetin kimliksiz önizlemesi."""
@@ -154,24 +180,20 @@ class InvitationPreview:
     organization_name: str
     email: str
     role: Role
-    account_exists: bool  # e-postanın zaten bir hesabı var mı (parola istenmez)
+    account_exists: bool  # doğrulanmış bir hesabı var mı (parola istenmez)
 
 
 async def lookup_invitation(session: AsyncSession, *, token: str) -> InvitationPreview:
     """Geçerli bir daveti önizler (kimliksiz). Geçersiz/süresi dolmuş → hata yükseltir."""
     invitation = await _load_pending(session, token=token)
-    org = await session.get(Organization, invitation.organization_id)
-    if org is None:  # pragma: no cover - FK bütünlüğü gereği olmamalı
-        raise InvitationNotFoundError
-    account: User | None = await session.scalar(
-        select(User).where(func.lower(User.email) == invitation.email)
-    )
+    org = await _open_organization(session, invitation)
+    _, verified = await _verified_account(session, email=invitation.email)
     return InvitationPreview(
         organization_id=org.id,
         organization_name=org.name,
         email=invitation.email,
         role=invitation.role,
-        account_exists=account is not None,
+        account_exists=verified,
     )
 
 
@@ -185,6 +207,9 @@ class AcceptResult:
     organization_id: uuid.UUID
     role: Role
     account_created: bool
+    #: Parola bu kabulde belirlendi (yeni hesap ya da devralınan doğrulanmamış
+    #: hesap): çağıran eski oturumları düşürmeli ve otomatik giriş yapabilir.
+    password_set: bool
 
 
 async def accept_invitation(
@@ -199,13 +224,24 @@ async def accept_invitation(
     Kullanıcı yoksa ``password`` zorunludur (``PasswordRequiredError``); yeni hesap
     ``email_verified=True`` açılır (davet linki e-posta sahipliğini kanıtlar). Kullanıcı
     zaten üyeyse mevcut üyelik korunur (rol değişmez), davet yine de tüketilir.
-    """
-    invitation = await _load_pending(session, token=token)
 
-    user: User | None = await session.scalar(
-        select(User).where(func.lower(User.email) == invitation.email)
-    )
+    Hesap var ama e-postası doğrulanmamışsa yeni hesap gibi davranılır: parola
+    zorunludur ve eskisinin yerine yazılır (bkz. ``_verified_account``).
+    """
+    invitation = await _load_pending(session, token=token, lock=True)
+    await _open_organization(session, invitation)
+
+    user, verified = await _verified_account(session, email=invitation.email)
     account_created = False
+    password_set = False
+    if user is not None and not verified:
+        if not password:
+            raise PasswordRequiredError
+        user.hashed_password = hash_password(password)
+        user.email_verified = True
+        if full_name:
+            user.full_name = full_name
+        password_set = True
     if user is None:
         if not password:
             raise PasswordRequiredError
@@ -218,6 +254,7 @@ async def accept_invitation(
         session.add(user)
         await session.flush()
         account_created = True
+        password_set = True
 
     membership: Membership | None = await session.scalar(
         select(Membership).where(
@@ -244,4 +281,5 @@ async def accept_invitation(
         organization_id=invitation.organization_id,
         role=membership.role,
         account_created=account_created,
+        password_set=password_set,
     )

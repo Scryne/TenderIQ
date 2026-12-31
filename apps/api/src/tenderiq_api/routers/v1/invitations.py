@@ -17,7 +17,9 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
+from redis.exceptions import RedisError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from tenderiq_api.dependencies import (
     EmailProviderDep,
@@ -27,10 +29,12 @@ from tenderiq_api.dependencies import (
     SettingsDep,
     TenantSessionDep,
     require_role,
+    require_verified_email,
 )
 from tenderiq_api.errors import (
     ConflictError,
     NotFoundError,
+    RateLimitedError,
     UnauthorizedError,
     ValidationFailedError,
 )
@@ -51,7 +55,9 @@ from tenderiq_core.models import (
     Role,
 )
 from tenderiq_core.services import invitations as invitation_service
+from tenderiq_core.services import refresh_tokens
 from tenderiq_core.services.audit import record_audit
+from tenderiq_core.services.rate_limit import RateLimitExceededError, check_rate_limit
 
 logger = get_logger("tenderiq.api.invitations")
 
@@ -128,12 +134,15 @@ def _invitation_response(invitation: Invitation) -> InvitationResponse:
     "",
     response_model=InvitationResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[_admin],
+    # Davet, istenen adrese bizim adımıza e-posta gönderir: sahipliği kanıtlanmamış
+    # bir hesap bunu yapamaz.
+    dependencies=[_admin, Depends(require_verified_email)],
 )
 async def create_invitation(
     body: CreateInvitationRequest,
     session: TenantSessionDep,
     principal: PrincipalDep,
+    redis: RedisDep,
     settings: SettingsDep,
     provider: EmailProviderDep,
 ) -> InvitationResponse:
@@ -142,6 +151,19 @@ async def create_invitation(
     Aynı e-posta için bekleyen bir davet varsa yenisiyle süperse edilir ("yeniden
     gönder" etkisi). Davet bağlantısı e-posta seam'iyle gönderilir (dev'de loglanır).
     """
+    try:
+        await check_rate_limit(
+            redis,
+            scope="invite:org",
+            identifier=str(principal.tenant_id),
+            limit=settings.invitation_rate_limit_per_hour,
+            window_seconds=3600,
+        )
+    except RateLimitExceededError as exc:
+        raise RateLimitedError(
+            "Kısa sürede çok fazla davet gönderdiniz; lütfen daha sonra yeniden deneyin.",
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
     try:
         invitation, token = await invitation_service.create_invitation(
             session,
@@ -272,6 +294,11 @@ async def accept_invitation(
                 full_name=body.full_name,
                 password=body.password,
             )
+        except IntegrityError as exc:
+            # Aynı adresle eşzamanlı kayıt/kabul: hesap ya da üyelik az önce açıldı.
+            raise ConflictError(
+                "Bu hesap az önce oluşturuldu; sayfayı yenileyip yeniden deneyin."
+            ) from exc
         except invitation_service.PasswordRequiredError as exc:
             raise ValidationFailedError(
                 "Bu davet için bir hesap oluşturmak üzere parola belirlemelisiniz."
@@ -296,10 +323,17 @@ async def accept_invitation(
         organization_id = result.organization_id
         role_value = result.role.value
         account_created = result.account_created
+        password_set = result.password_set
 
     tokens: TokenResponse | None = None
-    if account_created:
-        # Yeni hesap: az önce parola belirledi → otomatik giriş güvenli.
+    if password_set:
+        if not account_created:
+            # Devralınan hesabın eski parolasıyla açılmış oturumlar yaşayamaz.
+            try:
+                await refresh_tokens.revoke_all_for_user(redis, user_id)
+            except RedisError as exc:
+                logger.warning("oturumlar_iptal_edilemedi", error=str(exc))
+        # Parola az önce belirlendi → otomatik giriş güvenli.
         access_token, expires_in = _issue_access_token(
             settings, user_id=user_id, tenant_id=organization_id, role=role_value
         )

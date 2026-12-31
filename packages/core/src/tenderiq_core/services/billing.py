@@ -64,6 +64,17 @@ async def _tenant_exists(session: AsyncSession, tenant_id: uuid.UUID) -> bool:
     ) is not None
 
 
+async def _locked_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription:
+    """Kiracının aboneliğini ``FOR UPDATE`` ile kilitleyip güncel hâliyle döndürür.
+
+    "Oku, karar ver, yaz" yapan her yol bunu kullanır: kilitsiz okumada eşzamanlı
+    iki olaydan eskisi yenisini ezebilir (sıra damgası ikisine de eski görünür).
+    """
+    subscription = await quota.get_or_create_subscription(session, tenant_id)
+    await session.refresh(subscription, with_for_update=True)
+    return subscription
+
+
 async def apply_plan_change(
     session: AsyncSession,
     *,
@@ -199,7 +210,7 @@ async def schedule_cancellation(
     tümden bitiyorsa hangi plana düşüleceği anlamsızdır).
     """
     now = now or datetime.now(UTC)
-    subscription = await quota.get_or_create_subscription(session, tenant_id)
+    subscription = await _locked_subscription(session, tenant_id)
 
     if subscription.plan == DEFAULT_PLAN_TIER and not subscription.cancel_at_period_end:
         raise SubscriptionStateError("Ücretsiz planda iptal edilecek bir abonelik yok.")
@@ -240,7 +251,7 @@ async def resume_subscription(
     "devam" değil yeni bir satın almadır; o hâlde çağıran checkout'a yönlendirir.
     """
     now = now or datetime.now(UTC)
-    subscription = await quota.get_or_create_subscription(session, tenant_id)
+    subscription = await _locked_subscription(session, tenant_id)
 
     if not subscription.cancel_at_period_end:
         raise SubscriptionStateError("İptal edilmiş bir abonelik yok; geri alınacak bir şey de.")
@@ -299,7 +310,7 @@ async def request_plan_change(
     aynı sonucu farklı üretmesi, ikisinin zamanla ayrışması demektir.
     """
     now = now or datetime.now(UTC)
-    subscription = await quota.get_or_create_subscription(session, tenant_id)
+    subscription = await _locked_subscription(session, tenant_id)
 
     # Bekleyen iptalin üstüne plan değişimi yazılmaz. İki niyet çakışıyor
     # ("bitsin" ve "şu plana geçsin") ve birini diğerinden sessizce çıkarmak —
@@ -397,6 +408,15 @@ async def request_plan_change(
     )
 
 
+def _detach_ended_subscription(subscription: Subscription) -> None:
+    """Biten aboneliğin sağlayıcı kimliğini bırakır.
+
+    Kalsaydı sonraki satın alma yeni ödeme yerine ÖLÜ aboneliğe plan değişikliği
+    gönderirdi (``request_plan_change`` kimliğe bakarak yol seçer).
+    """
+    subscription.provider_subscription_id = None
+
+
 @dataclass(frozen=True)
 class DueChangesReport:
     """Dönem sonu gelmiş değişikliklerin uygulanma sonucu."""
@@ -432,7 +452,7 @@ async def apply_due_subscription_changes(
 
     for tenant_id in tenant_ids:
         await set_tenant_context(session, tenant_id)
-        subscription = await quota.get_or_create_subscription(session, tenant_id)
+        subscription = await _locked_subscription(session, tenant_id)
         period_end = subscription.current_period_end
         if period_end is None or period_end > now:
             continue
@@ -445,6 +465,7 @@ async def apply_due_subscription_changes(
             subscription.cancel_at_period_end = False
             subscription.pending_plan = None
             subscription.current_period_end = None
+            _detach_ended_subscription(subscription)
             ended += 1
             logger.info("abonelik_donem_sonunda_bitti", tenant_id=str(tenant_id))
         else:
@@ -494,9 +515,13 @@ def _resolve_target(event: WebhookEvent, current_plan: PlanTier) -> _WebhookTarg
         return _WebhookTarget(
             DEFAULT_PLAN_TIER, SubscriptionStatus.CANCELED, cancel_at_period_end=False
         )
-    if event.event_type == "subscription.past_due":
+    if event.event_type == "subscription.past_due" or event.status is SubscriptionStatus.PAST_DUE:
         # Plan korunur; yalnız durum düşer (kota dondurma kararı ayrıca alınır).
+        # Olaydaki plan UYGULANMAZ: ödenmemiş bir abonelik erişim açamaz.
         return _WebhookTarget(current_plan, SubscriptionStatus.PAST_DUE)
+    if event.status is SubscriptionStatus.CANCELED:
+        # Olay adı tanınmıyor ama durum "bitti" diyor: iptal gibi davranılır.
+        return _WebhookTarget(current_plan, SubscriptionStatus.ACTIVE, cancel_at_period_end=True)
     if event.event_type == "subscription.resumed":
         return _WebhookTarget(
             event.plan_tier or current_plan, event.status, cancel_at_period_end=False
@@ -573,7 +598,7 @@ async def apply_webhook_event(
         raise PermanentEventError("Webhook olayındaki kiracı bulunamadı.")
 
     await set_tenant_context(session, event.tenant_id)
-    subscription = await quota.get_or_create_subscription(session, event.tenant_id)
+    subscription = await _locked_subscription(session, event.tenant_id)
 
     # Sırasız teslim koruması. Webhook'lar sıra garantisi VERMEZ: sağlayıcının
     # yeniden denemesi ya da kuyruk gecikmesi yüzünden eski bir olay yenisinden
@@ -597,6 +622,20 @@ async def apply_webhook_event(
         return "stale"
 
     target = _resolve_target(event, subscription.plan)
+    # Önceki aboneliğin geç gelen "bitti/ödenmedi" olayı YENİ aboneliği kapatamaz.
+    if (
+        event.provider_subscription_id is not None
+        and subscription.provider_subscription_id is not None
+        and event.provider_subscription_id != subscription.provider_subscription_id
+        and (target.status is not SubscriptionStatus.ACTIVE or target.cancel_at_period_end)
+    ):
+        logger.info(
+            "webhook_baska_abonelik_olayi_atlandi",
+            provider=provider,
+            event_type=event.event_type,
+        )
+        return "stale"
+
     await apply_plan_change(
         session,
         tenant_id=event.tenant_id,
@@ -617,6 +656,7 @@ async def apply_webhook_event(
         # (``apply_plan_change`` de aynı temizliği yapar; burada niyet açık dursun.)
         subscription.current_period_end = None
         subscription.pending_plan = None
+        _detach_ended_subscription(subscription)
     if event.occurred_at is not None:
         subscription.last_event_at = event.occurred_at
     return "applied"
@@ -718,6 +758,23 @@ async def reconcile_subscriptions(
 
         remote_entitled = remote.status in _ENTITLED_STATUSES
         local_entitled = subscription.status in _ENTITLED_STATUSES
+        # Sağlayıcıda daha düşük plan: kapatma yönüdür, onarım sayılmaz. Bekleyen
+        # düşürme ise sapma değildir (vakti gelince dönem sonu görevi uygular).
+        remote_lower = (
+            remote.plan_tier is not None
+            and remote.plan_tier != subscription.plan
+            and not is_upgrade(subscription.plan, remote.plan_tier)
+        )
+        if remote_entitled and remote_lower:
+            if remote.plan_tier != subscription.pending_plan:
+                needs_review += 1
+                logger.warning(
+                    "mutabakat_plan_sapmasi_incelenmeli",
+                    tenant_id=str(tenant_id),
+                    local_plan=subscription.plan.value,
+                    remote_plan=remote.plan_tier.value if remote.plan_tier else None,
+                )
+            continue
         plan_matches = remote.plan_tier is None or remote.plan_tier == subscription.plan
 
         if remote_entitled and (not local_entitled or not plan_matches):

@@ -18,9 +18,11 @@ okunmadığı bir hâli gözden kaçırırdı.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import time
 import uuid
 from collections.abc import Iterator
 
@@ -282,3 +284,88 @@ def test_bastirma_sonrasi_sistem_o_adrese_gondermez(
     assert resp.status_code == 201, resp.text
     assert resp.json()["email_delivery"] == "suppressed"
     assert not [m for m in sent if m.to == email], "bastırılmış adrese e-posta gönderildi"
+
+
+# ── Resend'in gerçek biçimi (Svix) ───────────────────────────────────────────
+
+SVIX_KEY = b"svix-test-anahtari-0123456789"
+
+
+def _svix(raw: bytes, *, at: float | None = None, key: bytes = SVIX_KEY) -> dict[str, str]:
+    timestamp = str(int(at if at is not None else time.time()))
+    digest = hmac.new(key, f"msg_1.{timestamp}.".encode() + raw, hashlib.sha256).digest()
+    signature = base64.b64encode(digest).decode()
+    return {
+        "svix-id": "msg_1",
+        "svix-timestamp": timestamp,
+        # Sır değişiminde başlık iki imza taşır; biri tutsa yeter.
+        "svix-signature": f"v1,{base64.b64encode(b'eski').decode()} v1,{signature}",
+        "content-type": "application/json",
+    }
+
+
+def _resend_bounce(email: str, bounce_type: str) -> bytes:
+    return _raw(
+        {
+            "type": "email.bounced",
+            "created_at": "2026-12-30T10:00:00.000Z",
+            "data": {
+                "email_id": "e1",
+                "to": [email],
+                "bounce": {"type": bounce_type, "subType": "General", "message": "x"},
+            },
+        }
+    )
+
+
+@pytest.fixture
+def svix_secret(app_database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    encoded = base64.b64encode(SVIX_KEY).decode()
+    monkeypatch.setenv("RESEND_WEBHOOK_SECRET", f"whsec_{encoded}")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("bounce_type", "suppressed"),
+    [("Permanent", True), ("Transient", False), ("Undetermined", False)],
+)
+def test_svix_imzali_bounce_turune_gore_bastirilir(
+    api_client: TestClient,
+    svix_secret: None,
+    suppressions: Session,
+    bounce_type: str,
+    suppressed: bool,
+) -> None:
+    email = f"svix-{bounce_type.lower()}@dıs.com"
+    raw = _resend_bounce(email, bounce_type)
+
+    resp = api_client.post(WEBHOOK_PATH, content=raw, headers=_svix(raw))
+
+    assert resp.status_code == 204, resp.text
+    assert (_stored(suppressions, email) is not None) is suppressed
+
+
+def test_svix_eski_yanlis_ve_kurcalanmis_istek_reddedilir(
+    api_client: TestClient, svix_secret: None, suppressions: Session
+) -> None:
+    email = "svix-sahte@dıs.com"
+    raw = _resend_bounce(email, "Permanent")
+    attempts = [
+        (raw, _svix(raw, at=time.time() - 3600)),
+        (raw, _svix(raw, key=b"baska-anahtar")),
+        (raw + b" ", _svix(raw)),
+        (raw, {**_svix(raw), "svix-timestamp": "bozuk"}),
+    ]
+
+    for content, headers in attempts:
+        assert api_client.post(WEBHOOK_PATH, content=content, headers=headers).status_code == 401
+    assert _stored(suppressions, email) is None
+
+
+def test_imzali_ama_json_olmayan_govde_500_uretmez(
+    api_client: TestClient, svix_secret: None
+) -> None:
+    raw = b"json degil"
+    assert api_client.post(WEBHOOK_PATH, content=raw, headers=_svix(raw)).status_code == 204

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
+from redis.exceptions import RedisError
 from sqlalchemy import select, update
 
 from tenderiq_api.dependencies import (
@@ -24,8 +25,16 @@ from tenderiq_api.dependencies import (
     TenantSessionDep,
     require_role,
 )
-from tenderiq_api.errors import ConflictError, NotFoundError, ValidationFailedError
+from tenderiq_api.errors import (
+    AppError,
+    ConflictError,
+    ErrorCode,
+    NotFoundError,
+    ValidationFailedError,
+)
+from tenderiq_core.billing.provider import BillingError, create_billing_provider
 from tenderiq_core.db.soft_delete import INCLUDE_DELETED
+from tenderiq_core.logging import get_logger
 from tenderiq_core.models import (
     AuditAction,
     AuditLog,
@@ -34,11 +43,14 @@ from tenderiq_core.models import (
     Membership,
     Organization,
     Role,
+    Subscription,
     Tender,
     User,
 )
 from tenderiq_core.services import refresh_tokens
 from tenderiq_core.services.audit import record_audit
+
+logger = get_logger("tenderiq.api.organizations")
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -84,6 +96,39 @@ async def get_current_organization(
     return OrganizationResponse.model_validate(organization)
 
 
+async def _stop_provider_subscription(
+    session: TenantSessionDep, settings: SettingsDep, tenant_id: uuid.UUID
+) -> None:
+    """Sağlayıcıdaki tekrarlayan tahsilatı durdurur (hesap kapanırken)."""
+    subscription = await session.scalar(
+        select(Subscription).where(Subscription.tenant_id == tenant_id).with_for_update()
+    )
+    if (
+        subscription is None
+        or not subscription.provider_subscription_id
+        or subscription.cancel_at_period_end  # tahsilat iptalde zaten durduruldu
+    ):
+        return
+    try:
+        provider = create_billing_provider(
+            settings.billing_provider,
+            webhook_secret=settings.billing_webhook_secret,
+            settings=settings,
+        )
+        await provider.cancel_subscription(
+            provider_subscription_id=subscription.provider_subscription_id
+        )
+    except BillingError as exc:
+        logger.error("kapatma_aboneligi_iptal_edilemedi", error=str(exc))
+        raise AppError(
+            "Aboneliğiniz ödeme sağlayıcısında iptal edilemediği için hesap kapatılmadı. "
+            "Lütfen biraz sonra yeniden deneyin.",
+            code=ErrorCode.INTERNAL_ERROR,
+            status_code=503,
+        ) from exc
+    subscription.cancel_at_period_end = True
+
+
 @router.post(
     "/current/close",
     response_model=CloseAccountResponse,
@@ -104,6 +149,8 @@ async def close_current_organization(
     - Organizasyon ve tüm ihaleler/dokümanlar anında görünmez olur.
     - Tüm üyelerin oturumları iptal edilir; bu organizasyona giriş yapılamaz.
       (Üyenin BAŞKA bir organizasyonu varsa oraya girmeye devam eder.)
+    - Sağlayıcıdaki abonelik iptal edilir; iptal edilemezse hesap KAPATILMAZ (503),
+      çünkü kapanmış bir hesaptan tahsilat sürerdi ve bunu gören kimse kalmazdı.
     - ``DATA_RETENTION_DAYS`` sonunda içerik ve dosyalar KALICI silinir.
 
     **Fatura kayıtları ve denetim izi silinmez:** VUK gereği saklanması zorunlu
@@ -168,6 +215,7 @@ async def close_current_organization(
         },
     )
     await session.flush()
+    await _stop_provider_subscription(session, settings, principal.tenant_id)
 
     # Oturumlar iptal: kapatılan hesabın üyeleri elindeki refresh token'la
     # devam edememeli. Erişim token'ı (≤60 dk) kendiliğinden ölür ve o pencerede
@@ -181,8 +229,17 @@ async def close_current_organization(
         .scalars()
         .all()
     )
+    # Yalnız BU organizasyonun oturumları: üye başka bir organizasyonda çalışıyor
+    # olabilir. Redis hatası kapatmayı geri sardırmaz; yenileme ucu kapatılmış
+    # organizasyonu zaten reddeder.
     for user_id in member_ids:
-        await refresh_tokens.revoke_all_for_user(redis, user_id)
+        try:
+            await refresh_tokens.revoke_user_sessions_for_tenant(
+                redis, user_id, principal.tenant_id
+            )
+        except RedisError as exc:
+            logger.warning("kapatma_oturumlari_iptal_edilemedi", error=str(exc))
+            break
 
     return CloseAccountResponse(
         tenders_deleted=tenders_deleted,

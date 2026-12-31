@@ -49,6 +49,15 @@ class _FakePipeline:
     def expire(self, key: str, seconds: int) -> None:
         self._ops.append(("expire", key, seconds))
 
+    async def watch(self, *keys: str) -> None:
+        return None
+
+    def multi(self) -> None:
+        return None
+
+    async def sismember(self, key: str, member: str) -> bool:
+        return member in self._store.sets.get(key, set())
+
     async def execute(self) -> list[Any]:
         for op in self._ops:
             if op[0] == "set":

@@ -288,6 +288,37 @@ def test_webhook_imzasi_dogrulanir_ve_kiraci_govdeden_gelir() -> None:
     assert event.provider_subscription_id == "sub-9"
 
 
+def _iyzico_event(**fields: object) -> WebhookEvent:
+    return _iyzico().parse_webhook_payload(raw_body=json.dumps(fields).encode())
+
+
+def test_iyzico_yenilemeleri_ayri_olay_sayilir() -> None:
+    """Yenilemede ``token`` yoktur; hepsi aynı kimliği alsaydı ikincisi atlanırdı."""
+    base = {"iyziEventType": "subscription.order.success", "subscriptionReferenceCode": "sub-9"}
+
+    first = _iyzico_event(**base, orderReferenceCode="ord-1", iyziEventTime=1_790_000_000_000)
+    second = _iyzico_event(**base, orderReferenceCode="ord-2", iyziEventTime=1_792_600_000_000)
+    bare = _iyzico_event(**base, iyziEventTime=1)
+    bare_again = _iyzico_event(**base, iyziEventTime=1)
+
+    assert first.event_id != second.event_id
+    assert bare.event_id == bare_again.event_id  # aynı gövde hâlâ mükerrerdir
+    assert bare.event_id != first.event_id
+    assert first.occurred_at is not None
+    assert second.occurred_at is not None
+    assert first.occurred_at < second.occurred_at
+    assert first.event_type == "subscription.renewed"
+
+
+def test_iyzico_basarisiz_tahsilat_ve_bekleyen_odeme_aktif_sayilmaz() -> None:
+    failed = _iyzico_event(iyziEventType="subscription.order.failure", orderReferenceCode="o")
+    pending = _iyzico_event(iyziEventType="x", token="t", subscriptionStatus="PENDING")
+
+    assert failed.event_type == "subscription.past_due"
+    assert failed.status is SubscriptionStatus.PAST_DUE
+    assert pending.status is SubscriptionStatus.PAST_DUE
+
+
 def test_iyzico_webhook_gecersiz_imza_reddedilir() -> None:
     raw = b'{"iyziEventType":"x","subscriptionStatus":"ACTIVE"}'
 

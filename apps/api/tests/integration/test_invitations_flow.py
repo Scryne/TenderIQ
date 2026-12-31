@@ -14,11 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
 from tenderiq_core.email import EmailMessage, MemoryEmailProvider
-from tenderiq_core.models import Invitation, Membership, Role
+from tenderiq_core.models import Invitation, Membership, Role, User
 
 pytestmark = pytest.mark.integration
 
@@ -56,6 +56,18 @@ def _add_membership(url: str, *, user_id: str, org_id: str, role: Role) -> None:
                     organization_id=uuid.UUID(org_id),
                     role=role,
                 )
+            )
+    finally:
+        engine.dispose()
+
+
+def _verify_email(url: str, user_id: str) -> None:
+    """Hesabı doğrulanmış yapar: davet yalnız sahipliği kanıtlı hesabı "mevcut" sayar."""
+    engine = create_engine(url)
+    try:
+        with Session(engine) as session, session.begin():
+            session.execute(
+                update(User).where(User.id == uuid.UUID(user_id)).values(email_verified=True)
             )
     finally:
         engine.dispose()
@@ -144,7 +156,8 @@ def test_davet_kabul_mevcut_kullanici_otomatik_giris_yapmaz(
     api_client: TestClient, app_database_url: str, captured_emails: list[EmailMessage]
 ) -> None:
     org_a, _ = _register(api_client, slug="inv-ex-a", email="admin@ex-a.com")
-    _org_b, _user_b = _register(api_client, slug="inv-ex-b", email="uye@ex-b.com")
+    _org_b, user_b = _register(api_client, slug="inv-ex-b", email="uye@ex-b.com")
+    _verify_email(app_database_url, user_b)
     admin_token = _login(api_client, email="admin@ex-a.com")
 
     token = _invite(

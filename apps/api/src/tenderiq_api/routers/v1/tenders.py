@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderiq_api.dependencies import (
     PrincipalDep,
+    RedisDep,
     StorageDep,
     TenantSessionDep,
     require_role,
@@ -461,6 +462,7 @@ async def create_document(
     body: DocumentCreate,
     session: TenantSessionDep,
     principal: PrincipalDep,
+    redis: RedisDep,
     storage: StorageDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=255)] = None,
 ) -> DocumentUploadResponse:
@@ -522,6 +524,7 @@ async def create_document(
             used_bytes=exc.used_bytes,
             limit_bytes=exc.limit_bytes,
             exceeded=True,
+            redis=redis,
         )
         raise QuotaExceededError(
             f"Depolama kotanız dolu ({format_bytes_tr(exc.used_bytes)} / "
@@ -547,6 +550,7 @@ async def create_document(
             used_bytes=storage_usage.used_bytes,
             limit_bytes=storage_usage.limit_bytes,
             exceeded=False,
+            redis=redis,
         )
 
     document_id = uuid.uuid4()

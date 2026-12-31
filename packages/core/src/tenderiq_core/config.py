@@ -249,6 +249,8 @@ class Settings(BaseSettings):
     # Üye daveti bağlantısının geçerlilik süresi (Sprint 3.3-E-2). Doğrulama/sıfırlama
     # token'larından daha uzun: davet edilen kişi hemen yanıt vermeyebilir.
     invitation_token_ttl_hours: int = 72
+    # Organizasyon başına saatlik davet tavanı: her davet dışarıya e-posta gönderir.
+    invitation_rate_limit_per_hour: int = 50
 
     # ── Ödeme / abonelik (Sprint 3.3-B) ──────────────────────────────────────
     # "manual" (dev/varsayılan): harici ağ geçidi yok — yükseltme test modunda

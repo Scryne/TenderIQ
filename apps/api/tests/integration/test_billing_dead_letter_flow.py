@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from tenderiq_core.config import get_settings
 from tenderiq_core.db import create_engine, create_session_factory
+from tenderiq_core.email import MemoryEmailProvider
 from tenderiq_core.models import DeadLetterKind, DeadLetterStatus
 from tenderiq_core.services import dead_letter as dead_letter_service
 
@@ -238,6 +239,21 @@ async def test_yeniden_isleme_olayi_uygular_ve_kaydi_cozer(dlq_client: TestClien
     resolved = _dead_letters(dlq_client, token)[0]
     assert resolved["status"] == "resolved"
     assert resolved["resolved_at"] is not None
+
+
+async def test_yeniden_islenen_olay_da_bildirim_gonderir(dlq_client: TestClient) -> None:
+    """Bildirim, commit SONRASI yeni bir transaction ister; açık olanın içinde
+    çağrılırsa hata yutulur ve yönetici planının açıldığını hiç öğrenmez."""
+    provider = MemoryEmailProvider()
+    dlq_client.app.state.email_provider = provider  # type: ignore[attr-defined]
+    tenant, token = _register_and_login(dlq_client, slug=_slug("dlq-mail"))
+    event_id = f"dlq_{uuid.uuid4()}"
+    await _seed_dead_letter(uuid.UUID(tenant), _event(tenant, event_id=event_id), event_id=event_id)
+    row_id = _dead_letters(dlq_client, token)[0]["id"]
+
+    dlq_client.post(f"/api/v1/billing/dead-letters/{row_id}/retry", headers=_auth(token))
+
+    assert "subscription_started" in [message.kind.value for message in provider.sent]
 
 
 async def test_yeniden_isleme_idempotenttir(dlq_client: TestClient) -> None:

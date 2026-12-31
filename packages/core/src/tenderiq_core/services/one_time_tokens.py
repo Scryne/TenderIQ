@@ -39,11 +39,33 @@ def _key(purpose: str, token_hash: str) -> str:
     return f"{_KEY_PREFIX}:{purpose}:{token_hash}"
 
 
+def _index_key(purpose: str, user_id: uuid.UUID) -> str:
+    """Kullanıcının o amaçla üretilmiş, henüz kullanılmamış token özetleri."""
+    return f"{_KEY_PREFIX}:index:{purpose}:{user_id}"
+
+
 async def issue(redis: Redis, *, purpose: str, user_id: uuid.UUID, ttl_seconds: int) -> str:
     """Bir amaç için tek-kullanımlık token üretir ve ham token'ı döndürür."""
     token = secrets.token_urlsafe(_TOKEN_BYTES)
-    await redis.set(_key(purpose, _hash(token)), str(user_id), ex=ttl_seconds)
+    token_hash = _hash(token)
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.set(_key(purpose, token_hash), str(user_id), ex=ttl_seconds)
+        pipe.sadd(_index_key(purpose, user_id), token_hash)
+        pipe.expire(_index_key(purpose, user_id), ttl_seconds)
+        await pipe.execute()
     return token
+
+
+async def revoke_all(redis: Redis, *, purpose: str, user_id: uuid.UUID) -> None:
+    """Kullanıcının bu amaçla bekleyen TÜM token'larını iptal eder.
+
+    Parola değiştikten sonra gelen kutusunda duran eski sıfırlama bağlantıları
+    da ölmelidir; yoksa parola aynı saat içinde bir kez daha değiştirilebilir.
+    """
+    index = _index_key(purpose, user_id)
+    members = await cast("Awaitable[set[bytes]]", redis.smembers(index))
+    hashes = [member.decode() if isinstance(member, bytes) else member for member in members]
+    await redis.delete(index, *(_key(purpose, token_hash) for token_hash in hashes))
 
 
 async def consume(redis: Redis, *, purpose: str, token: str) -> uuid.UUID:

@@ -8,6 +8,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tenderiq_api.schemas import HealthResponse, ReadinessComponent, ReadinessResponse
+from tenderiq_core.logging import get_logger
+
+logger = get_logger("tenderiq.api.health")
 
 router = APIRouter(tags=["health"])
 
@@ -18,6 +21,12 @@ async def healthz() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
+def _unhealthy(name: str, exc: Exception) -> ReadinessComponent:
+    """Ayrıntı loga gider; kimliksiz uç yalnız hata türünü söyler (sunucu adresi sızmaz)."""
+    logger.error("hazirlik_denetimi_basarisiz", component=name, error=str(exc))
+    return ReadinessComponent(name=name, healthy=False, detail=type(exc).__name__)
+
+
 async def _check_database(engine: AsyncEngine) -> ReadinessComponent:
     """Uygulamanın havuzlu engine'i üzerinden DB erişimini yoklar."""
     try:
@@ -25,7 +34,7 @@ async def _check_database(engine: AsyncEngine) -> ReadinessComponent:
             await conn.execute(text("SELECT 1"))
         return ReadinessComponent(name="database", healthy=True)
     except Exception as exc:
-        return ReadinessComponent(name="database", healthy=False, detail=str(exc))
+        return _unhealthy("database", exc)
 
 
 async def _check_redis(client: Redis) -> ReadinessComponent:
@@ -39,7 +48,7 @@ async def _check_redis(client: Redis) -> ReadinessComponent:
         await client.ping()
         return ReadinessComponent(name="redis", healthy=True)
     except Exception as exc:
-        return ReadinessComponent(name="redis", healthy=False, detail=str(exc))
+        return _unhealthy("redis", exc)
 
 
 @router.get("/readyz", response_model=ReadinessResponse)

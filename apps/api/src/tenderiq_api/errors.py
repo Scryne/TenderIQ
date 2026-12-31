@@ -160,7 +160,12 @@ def register_exception_handlers(app: FastAPI) -> None:
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             ErrorCode.VALIDATION_ERROR,
             "İstek doğrulaması başarısız.",
-            jsonable_encoder(exc.errors()),
+            # `input` ve `ctx` YANSITILMAZ: gövdedeki parolayı yanıta (ve onu
+            # kaydeden her günlüğe) geri yazardı.
+            [
+                {"type": error["type"], "loc": list(error["loc"]), "msg": error["msg"]}
+                for error in exc.errors()
+            ],
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -169,7 +174,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         code = _HTTP_STATUS_TO_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR)
         message = exc.detail if isinstance(exc.detail, str) else "HTTP hatası."
-        return _error_response(exc.status_code, code, message)
+        # Başlıklar korunur (ör. 405 yanıtındaki `Allow`).
+        headers = dict(exc.headers) if exc.headers else None
+        return _error_response(exc.status_code, code, message, headers=headers)
 
     @app.exception_handler(Exception)
     async def _handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:

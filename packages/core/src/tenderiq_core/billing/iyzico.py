@@ -77,11 +77,40 @@ _GENERIC_ERROR_CODE = "100001"
 #: Eşlenmeyen bir durum sessizce "aktif" sayılmaz; olay yok sayılır.
 _STATUS_MAP: dict[str, SubscriptionStatus] = {
     "ACTIVE": SubscriptionStatus.ACTIVE,
-    "PENDING": SubscriptionStatus.ACTIVE,
+    # Ödeme henüz tamamlanmadı: erişim açmaz (plan yalnız ACTIVE ile yükselir).
+    "PENDING": SubscriptionStatus.PAST_DUE,
     "UNPAID": SubscriptionStatus.PAST_DUE,
     "CANCELED": SubscriptionStatus.CANCELED,
     "EXPIRED": SubscriptionStatus.CANCELED,
 }
+
+
+#: Bildirim yalnız olay adını taşıyıp durum alanını taşımadığında kullanılan karşılık.
+_STATUS_BY_EVENT: dict[str, str] = {
+    "subscription.order.success": "ACTIVE",
+    "subscription.order.failure": "UNPAID",
+}
+
+#: iyzico olay adı → servis katmanının tanıdığı ad. Listede olmayan ad aynen geçer.
+_EVENT_NAMES: dict[str, str] = {
+    "subscription.order.success": "subscription.renewed",
+    "subscription.order.failure": "subscription.past_due",
+}
+
+#: Olayı tekil kılan alanlar, tercih sırasıyla. ``token`` yalnız ilk ödeme formunda
+#: gelir; yenilemelerde yoktur ve tek başına kullanılsaydı bütün yenilemeler aynı
+#: kimliği alıp "mükerrer" diye atlanırdı.
+_EVENT_ID_FIELDS = ("iyziReferenceCode", "token", "orderReferenceCode")
+
+
+def _event_identity(data: Mapping[str, Any]) -> str:
+    """Olayın tekil kimliği; tanınan alan yoksa gövdenin özeti."""
+    for field in _EVENT_ID_FIELDS:
+        value = data.get(field)
+        if value:
+            return str(value)
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
 
 def _parse_iyzico_datetime(raw: object) -> datetime | None:
@@ -102,10 +131,12 @@ def _parse_iyzico_datetime(raw: object) -> datetime | None:
     if isinstance(raw, int | float):
         return datetime.fromtimestamp(float(raw) / 1000.0, tz=UTC)
     text = str(raw).strip().replace(" ", "T", 1)
+    if text.isdigit():
+        return datetime.fromtimestamp(int(text) / 1000.0, tz=UTC)
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
-        logger.warning("iyzico_tarih_cozulemedi", field="subscriptionNextChargeDate")
+        logger.warning("iyzico_tarih_cozulemedi", value=text[:40])
         return None
     return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 
@@ -360,7 +391,10 @@ class IyzicoBillingProvider:
         return self._to_event(data)
 
     def _to_event(self, data: dict[str, Any]) -> WebhookEvent:
-        raw_status = str(data.get("subscriptionStatus", "")).upper()
+        raw_type = str(data.get("iyziEventType", ""))
+        raw_status = str(
+            data.get("subscriptionStatus") or _STATUS_BY_EVENT.get(raw_type, "")
+        ).upper()
         status = _STATUS_MAP.get(raw_status)
         if status is None:
             raise WebhookVerificationError(f"Eşlenmemiş iyzico abonelik durumu: '{raw_status}'.")
@@ -372,8 +406,9 @@ class IyzicoBillingProvider:
         except ValueError:
             tenant_id = None
         return WebhookEvent(
-            event_id=str(data.get("iyziEventType", "")) + ":" + str(data.get("token", "")),
-            event_type=str(data.get("iyziEventType", "")),
+            event_id=f"{raw_type}:{_event_identity(data)}",
+            event_type=_EVENT_NAMES.get(raw_type, raw_type),
+            occurred_at=_parse_iyzico_datetime(data.get("iyziEventTime")),
             tenant_id=tenant_id,
             plan_tier=self._tier_for_code(str(data.get("pricingPlanReferenceCode", ""))),
             status=status,

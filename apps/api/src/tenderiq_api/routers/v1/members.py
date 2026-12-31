@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 from redis.exceptions import RedisError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tenderiq_api.dependencies import PrincipalDep, RedisDep, TenantSessionDep, require_role
@@ -47,19 +47,26 @@ class RoleUpdate(BaseModel):
     role: Role
 
 
-async def _admin_count(session: AsyncSession, organization_id: uuid.UUID) -> int:
-    """Bir organizasyondaki yönetici (admin) üye sayısı."""
-    return int(
-        await session.scalar(
-            select(func.count())
-            .select_from(Membership)
+async def _is_last_admin(
+    session: AsyncSession, organization_id: uuid.UUID, user_id: uuid.UUID
+) -> bool:
+    """Kullanıcı organizasyonun kalan TEK yöneticisi mi.
+
+    Yönetici satırları sabit sırayla kilitlenir: kilitsiz sayımda birbirini aynı
+    anda düşüren iki yönetici de "bir kişi daha var" görür ve org yöneticisiz kalır.
+    """
+    admins = (
+        await session.scalars(
+            select(Membership.user_id)
             .where(
                 Membership.organization_id == organization_id,
                 Membership.role == Role.ADMIN,
             )
+            .order_by(Membership.id)
+            .with_for_update()
         )
-        or 0
-    )
+    ).all()
+    return list(admins) == [user_id]
 
 
 def _member_response(membership: Membership, user: User) -> MemberResponse:
@@ -114,7 +121,7 @@ async def update_member_role(
     if (
         old_role is Role.ADMIN
         and body.role is not Role.ADMIN
-        and await _admin_count(session, principal.tenant_id) <= 1
+        and await _is_last_admin(session, principal.tenant_id, user_id)
     ):
         raise ConflictError("Organizasyonun en az bir yöneticisi olmalı.")
 
@@ -152,7 +159,9 @@ async def remove_member(
     )
     if membership is None:
         raise NotFoundError("Üye bulunamadı.")
-    if membership.role is Role.ADMIN and await _admin_count(session, principal.tenant_id) <= 1:
+    if membership.role is Role.ADMIN and await _is_last_admin(
+        session, principal.tenant_id, user_id
+    ):
         raise ConflictError("Organizasyonun son yöneticisi çıkarılamaz.")
 
     # Denetim değerleri silmeden ÖNCE yakalanır (silinen nesnenin alanlarına güvenme).

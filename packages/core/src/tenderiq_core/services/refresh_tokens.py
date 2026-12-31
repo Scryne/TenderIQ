@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from typing import cast
 
 from redis.asyncio import Redis
+from redis.asyncio.client import Pipeline
+from redis.exceptions import WatchError
 
 _TOKEN_PREFIX = "rt"  # noqa: S105 - Redis anahtar ön-eki, parola değil
 _FAMILY_PREFIX = "rtfam"
@@ -45,6 +47,8 @@ _TOKEN_BYTES = 32  # 256-bit entropi (secrets.token_urlsafe)
 # rahat bir tavandır ve çalınmış bir token'ın istismar penceresini anlamlı
 # ölçüde genişletmez (asıl savunma kısa TTL + rotasyon + aile iptalidir).
 REUSE_GRACE_SECONDS = 10
+
+_ROTATION_ATTEMPTS = 20
 
 
 class InvalidRefreshTokenError(Exception):
@@ -104,14 +108,25 @@ def _as_int(raw: object) -> int | None:
         return None
 
 
+async def _is_family_member(client: Redis | Pipeline, family: str, token_hash: str) -> bool:
+    """Token hâlâ ailesinin üyesi mi (aile iptal edildiyse küme yoktur)."""
+    return bool(await cast("Awaitable[int]", client.sismember(_family_key(family), token_hash)))
+
+
 async def issue_refresh_token(
-    redis: Redis, *, identity: RefreshIdentity, ttl_seconds: int, family: str | None = None
+    redis: Redis,
+    *,
+    identity: RefreshIdentity,
+    ttl_seconds: int,
+    family: str | None = None,
+    parent_hash: str | None = None,
 ) -> str:
     """Yeni bir refresh token üretir, özetini Redis'e yazar ve ham token'ı döndürür.
 
     ``family`` verilirse token o aileye eklenir (rotasyon); verilmezse yeni bir
     aile başlatılır (yeni giriş). Aile kümesi, reuse-detection'da tüm zinciri
-    iptal edebilmek için token özetlerini tutar.
+    iptal edebilmek için token özetlerini tutar. ``parent_hash`` (rotasyon) verilirse
+    o token hâlâ ailenin üyesi değilse ``InvalidRefreshTokenError`` yükselir.
     """
     family = family or uuid.uuid4().hex
     token = secrets.token_urlsafe(_TOKEN_BYTES)
@@ -124,15 +139,35 @@ async def issue_refresh_token(
             "family": family,
         }
     )
-    async with redis.pipeline(transaction=True) as pipe:
+
+    def queue_writes(pipe: Pipeline) -> None:
         pipe.set(_token_key(token_hash), record, ex=ttl_seconds)
         pipe.sadd(_family_key(family), token_hash)
         pipe.expire(_family_key(family), ttl_seconds)
         # Kullanıcı → aile indeksi: parola sıfırlamada tüm oturumları iptal etmek için.
         pipe.sadd(_user_key(str(identity.user_id)), family)
         pipe.expire(_user_key(str(identity.user_id)), ttl_seconds)
-        await pipe.execute()
-    return token
+
+    async with redis.pipeline(transaction=True) as pipe:
+        if parent_hash is None:
+            queue_writes(pipe)
+            await pipe.execute()
+            return token
+        # Rotasyon: aile bu arada iptal edildiyse (çıkış, parola sıfırlama) yeni
+        # token ÜRETİLMEZ. İzlenen anahtar değişirse karar baştan verilir; paralel
+        # meşru rotasyonlar da aileyi değiştirdiği için birkaç tur gerekebilir.
+        for _ in range(_ROTATION_ATTEMPTS):
+            await pipe.watch(_family_key(family))
+            if not await _is_family_member(pipe, family, parent_hash):
+                raise InvalidRefreshTokenError
+            pipe.multi()  # type: ignore[no-untyped-call]
+            queue_writes(pipe)
+            try:
+                await pipe.execute()
+            except WatchError:
+                continue
+            return token
+    raise InvalidRefreshTokenError
 
 
 async def _revoke_family(redis: Redis, family: str) -> None:
@@ -196,7 +231,7 @@ async def rotate_refresh_token(
         role=data["role"],
     )
     new_token = await issue_refresh_token(
-        redis, identity=identity, ttl_seconds=ttl_seconds, family=family
+        redis, identity=identity, ttl_seconds=ttl_seconds, family=family, parent_hash=token_hash
     )
     return RotatedRefresh(identity=identity, token=new_token)
 

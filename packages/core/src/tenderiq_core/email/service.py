@@ -18,6 +18,7 @@ Bu katman sağlayıcıdan bağımsız **kuralları** uygular; sağlayıcı yaln�
 
 from __future__ import annotations
 
+import hashlib
 from enum import StrEnum
 
 from redis.asyncio import Redis
@@ -59,6 +60,27 @@ async def is_suppressed(session: AsyncSession, email: str) -> bool:
     return found is not None
 
 
+def _idempotency_key(message: EmailMessage) -> str | None:
+    """Tekrar koruması anahtarı: olay + ALICI.
+
+    Alıcı dâhildir çünkü aynı olay bir organizasyonun bütün yöneticilerine gider;
+    yalnız olay kullanılsaydı ilkinden sonrakiler "mükerrer" sayılırdı. Adres
+    Redis'e açık yazılmaz.
+    """
+    if message.idempotency_key is None:
+        return None
+    recipient = hashlib.sha256(normalize_email(message.to).encode("utf-8")).hexdigest()[:16]
+    return f"email:sent:{message.idempotency_key}:{recipient}"
+
+
+async def _release_idempotency(redis: Redis, key: str) -> None:
+    """Gönderilemeyen mesajın talebini bırakır; yoksa bildirim 7 gün boyunca kaybolur."""
+    try:
+        await redis.delete(key)
+    except RedisError as exc:
+        logger.warning("eposta_tekrar_korumasi_birakilamadi", error=str(exc))
+
+
 async def _claim_idempotency(redis: Redis, key: str) -> bool:
     """Anahtarı ilk kez talep ediyorsak ``True``.
 
@@ -66,7 +88,7 @@ async def _claim_idempotency(redis: Redis, key: str) -> bool:
     kolaylıktır, e-postanın hiç gitmemesi ise gerçek bir arızadır.
     """
     try:
-        claimed = await redis.set(f"email:sent:{key}", "1", nx=True, ex=_IDEMPOTENCY_TTL_SECONDS)
+        claimed = await redis.set(key, "1", nx=True, ex=_IDEMPOTENCY_TTL_SECONDS)
     except RedisError as exc:
         logger.warning("eposta_tekrar_korumasi_atlandi", error=str(exc))
         return True
@@ -96,14 +118,18 @@ async def send_email(
         )
         return EmailOutcome.SUPPRESSED
 
-    key = message.idempotency_key
+    key = _idempotency_key(message)
     if redis is not None and key is not None and not await _claim_idempotency(redis, key):
-        logger.info("eposta_mukerrer_atlandi", kind=message.kind.value, idempotency_key=key)
+        logger.info("eposta_mukerrer_atlandi", kind=message.kind.value)
         return EmailOutcome.DUPLICATE
 
     try:
         await provider.send(message, sender=settings.email_from)
-    except EmailDeliveryError as exc:
+    except Exception as exc:
+        if redis is not None and key is not None:
+            await _release_idempotency(redis, key)
+        if not isinstance(exc, EmailDeliveryError):
+            raise
         logger.warning(
             "eposta_gonderilemedi",
             kind=message.kind.value,

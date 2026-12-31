@@ -18,13 +18,21 @@ import asyncio
 import uuid
 from datetime import datetime
 
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tenderiq_core.config import Settings, get_settings
-from tenderiq_core.email import EmailMessage, create_email_provider, send_email, templates
+from tenderiq_core.email import (
+    EmailMessage,
+    EmailOutcome,
+    create_email_provider,
+    send_email,
+    templates,
+)
 from tenderiq_core.logging import get_logger
-from tenderiq_core.models import Membership, Role, User
+from tenderiq_core.models import EmailSuppression, Membership, Role, User
+from tenderiq_core.services.auth import normalize_email
 
 logger = get_logger("tenderiq.services.budget_notifications")
 
@@ -47,14 +55,32 @@ def _billing_link(settings: Settings) -> str:
     return f"{settings.app_base_url}/usage"
 
 
-def _send(message: EmailMessage, settings: Settings) -> None:
-    """Senkron sarmal: worker'da event loop yok."""
+def _is_suppressed_sync(session: Session, email: str) -> bool:
+    """Bastırma denetimi: ``send_email`` async oturum ister, worker'daki senkrondur."""
+    return (
+        session.scalar(
+            select(EmailSuppression.id).where(EmailSuppression.email == normalize_email(email))
+        )
+        is not None
+    )
 
-    async def _run() -> None:
-        provider = create_email_provider(settings)
-        await send_email(message, provider=provider, settings=settings)
 
-    asyncio.run(_run())
+def _send(message: EmailMessage, settings: Settings) -> EmailOutcome:
+    """Senkron sarmal: worker'da event loop yok (Redis istemcisi de döngüye özeldir)."""
+
+    async def _run() -> EmailOutcome:
+        redis = Redis.from_url(settings.redis_url)
+        try:
+            return await send_email(
+                message,
+                provider=create_email_provider(settings),
+                settings=settings,
+                redis=redis,
+            )
+        finally:
+            await redis.aclose()
+
+    return asyncio.run(_run())
 
 
 def notify_budget_threshold(
@@ -94,8 +120,9 @@ def notify_budget_threshold(
             link=_billing_link(settings),
         )
         try:
-            _send(message, settings)
-            sent += 1
+            if _is_suppressed_sync(session, address):
+                continue
+            sent += _send(message, settings) is EmailOutcome.SENT
         except Exception as exc:  # bildirim, tavanı uygulamayı bozmamalı
             logger.warning("butce_bildirimi_gonderilemedi", error=str(exc), exceeded=exceeded)
     return sent

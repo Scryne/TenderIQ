@@ -16,11 +16,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tenderiq_core.config import Settings, get_settings
-from tenderiq_core.email import create_email_provider, send_email, templates
+from tenderiq_core.email import EmailOutcome, create_email_provider, send_email, templates
 from tenderiq_core.formatting import format_bytes_tr
 from tenderiq_core.logging import get_logger
 from tenderiq_core.models import Membership, Role, User
@@ -51,6 +52,7 @@ async def notify_storage_threshold(
     used_bytes: int,
     limit_bytes: int,
     exceeded: bool,
+    redis: Redis,
     settings: Settings | None = None,
     now: datetime | None = None,
 ) -> int:
@@ -84,8 +86,10 @@ async def notify_storage_threshold(
             link=f"{settings.app_base_url}/usage",
         )
         try:
-            await send_email(message, provider=provider, settings=settings)
-            sent += 1
+            outcome = await send_email(
+                message, provider=provider, settings=settings, session=session, redis=redis
+            )
+            sent += outcome is EmailOutcome.SENT
         except Exception as exc:  # bildirim, kotayı uygulamayı bozmamalı
             logger.warning("depolama_bildirimi_gonderilemedi", error=str(exc), exceeded=exceeded)
     return sent

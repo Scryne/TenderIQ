@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -128,6 +128,35 @@ async def _send_verification_email(
         redis=redis,
         manual_retry=manual_retry,
     )
+
+
+async def _send_password_reset(
+    redis: Redis,
+    settings: Settings,
+    provider: EmailProvider,
+    *,
+    user_id: uuid.UUID,
+    email: str,
+) -> None:
+    """Sıfırlama token'ı üretip bağlantıyı gönderir; hata yalnız loglanır."""
+    try:
+        token = await one_time_tokens.issue(
+            redis,
+            purpose=one_time_tokens.PASSWORD_RESET,
+            user_id=user_id,
+            ttl_seconds=settings.password_reset_token_ttl_hours * 3600,
+        )
+        link = f"{settings.app_base_url}/reset-password?token={token}"
+        # Kullanıcının açık isteği: bastırma listesi aşılır (oturum gerekmez).
+        await send_email(
+            email_templates.password_reset(to=email, link=link),
+            provider=provider,
+            settings=settings,
+            redis=redis,
+            manual_retry=True,
+        )
+    except Exception as exc:
+        logger.warning("sifirlama_epostasi_uretilemedi", error=str(exc))
 
 
 def _client_ip(request: Request, trusted_proxy_count: int) -> str:
@@ -599,6 +628,20 @@ async def resend_verification(
     provider: EmailProviderDep,
 ) -> Response:
     """Giriş yapmış kullanıcıya yeni bir doğrulama bağlantısı gönderir (idempotent)."""
+    try:
+        await check_rate_limit(
+            redis,
+            scope="resend-verification:user",
+            identifier=str(principal.user_id),
+            limit=settings.auth_rate_limit_attempts,
+            window_seconds=settings.auth_rate_limit_window_seconds,
+        )
+    except RateLimitExceededError as exc:
+        raise RateLimitedError(
+            "Kısa sürede çok fazla doğrulama e-postası istediniz; "
+            "lütfen daha sonra yeniden deneyin.",
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
     user: User | None = await session.get(User, principal.user_id)
     if user is not None and not user.email_verified:
         # Kullanıcı açıkça "yeniden gönder" dedi: bastırma listesi aşılır.
@@ -618,6 +661,7 @@ async def resend_verification(
 async def forgot_password(
     body: ForgotPasswordRequest,
     request: Request,
+    background: BackgroundTasks,
     session: SessionDep,
     redis: RedisDep,
     settings: SettingsDep,
@@ -631,25 +675,11 @@ async def forgot_password(
     normalized = _rate_limit_email(body.email)
     user: User | None = await session.scalar(select(User).where(User.email == normalized))
     if user is not None and user.is_active:
-        try:
-            token = await one_time_tokens.issue(
-                redis,
-                purpose=one_time_tokens.PASSWORD_RESET,
-                user_id=user.id,
-                ttl_seconds=settings.password_reset_token_ttl_hours * 3600,
-            )
-        except RedisError as exc:
-            logger.warning("sifirlama_epostasi_uretilemedi", error=str(exc))
-        else:
-            link = f"{settings.app_base_url}/reset-password?token={token}"
-            await send_email(
-                email_templates.password_reset(to=user.email, link=link),
-                provider=provider,
-                settings=settings,
-                session=session,
-                redis=redis,
-                manual_retry=True,
-            )
+        # Yanıttan SONRA: gönderim süresi yanıta eklenseydi, hesabın var olduğu
+        # yanıtın geç gelmesinden anlaşılırdı.
+        background.add_task(
+            _send_password_reset, redis, settings, provider, user_id=user.id, email=user.email
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -675,8 +705,11 @@ async def reset_password(
         if user is None or not user.is_active:
             raise UnauthorizedError("Hesap artık etkin değil.")
         user.hashed_password = hash_password(body.new_password)
-    # Parola değişti: kullanıcının tüm oturumları iptal (mevcut refresh'ler ölür).
+    # Parola değişti: tüm oturumlar ve bekleyen diğer sıfırlama bağlantıları ölür.
     try:
+        await one_time_tokens.revoke_all(
+            redis, purpose=one_time_tokens.PASSWORD_RESET, user_id=user_id
+        )
         await refresh_tokens.revoke_all_for_user(redis, user_id)
     except RedisError as exc:
         logger.warning("oturumlar_iptal_edilemedi", error=str(exc))

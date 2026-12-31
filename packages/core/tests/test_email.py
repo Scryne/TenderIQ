@@ -143,6 +143,10 @@ class _FakeRedis:
         self.keys.add(key)
         return True
 
+    async def delete(self, *keys: str) -> int:
+        self.keys.difference_update(keys)
+        return len(keys)
+
 
 async def test_tekrar_korumasi_ikinci_gonderimi_engeller() -> None:
     provider = MemoryEmailProvider()
@@ -243,3 +247,44 @@ async def test_tur_bazli_kor_atlama_kaldirildi() -> None:
     import tenderiq_core.email as email_package
 
     assert not hasattr(email_package, "SUPPRESSION_BYPASS_KINDS")
+
+
+def _renewed(to: str) -> Any:
+    return tpl.subscription_renewed(
+        to=to, plan="Pro", next_charge_text="01.01.2027", link="https://x", event_id="evt9"
+    )
+
+
+async def test_ayni_olay_butun_yoneticilere_gider() -> None:
+    """Tekrar koruması olay + alıcı bazındadır; yalnız olay ilk yöneticiyi doyururdu."""
+    provider = MemoryEmailProvider()
+    redis: Any = _FakeRedis()
+
+    for to in ("a@b.com", "c@d.com", "A@b.com"):
+        await send_email(_renewed(to), provider=provider, settings=SETTINGS, redis=redis)
+
+    assert [message.to for message in provider.sent] == ["a@b.com", "c@d.com"]
+    assert not any("a@b.com" in key for key in redis.keys)  # adres Redis'e açık yazılmaz
+
+
+async def test_basarisiz_gonderim_yeniden_denenebilir() -> None:
+    """Talep hatada bırakılmazsa bildirim 7 gün boyunca sessizce kaybolur."""
+
+    class _FlakyProvider(MemoryEmailProvider):
+        failures = 1
+
+        async def send(self, message: Any, *, sender: str) -> str:
+            if self.failures:
+                self.failures -= 1
+                raise EmailDeliveryError("geçici")
+            return await super().send(message, sender=sender)
+
+    provider = _FlakyProvider()
+    redis: Any = _FakeRedis()
+
+    outcomes = [
+        await send_email(_renewed("a@b.com"), provider=provider, settings=SETTINGS, redis=redis)
+        for _ in range(3)
+    ]
+
+    assert outcomes == [EmailOutcome.FAILED, EmailOutcome.SENT, EmailOutcome.DUPLICATE]

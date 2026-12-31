@@ -52,6 +52,7 @@ from tenderiq_core.billing.provider import (
     WebhookVerificationError,
     create_billing_provider,
 )
+from tenderiq_core.db.tenant import set_tenant_context
 from tenderiq_core.logging import get_logger
 from tenderiq_core.models import (
     AuditAction,
@@ -543,7 +544,7 @@ async def list_dead_letters(
 )
 async def retry_dead_letter(
     dead_letter_id: uuid.UUID,
-    session: TenantSessionDep,
+    session: SessionDep,
     redis: RedisDep,
     principal: PrincipalDep,
     settings: SettingsDep,
@@ -563,30 +564,33 @@ async def retry_dead_letter(
     türer — türetilseydi idempotency anahtarı kayar ve olay ikinci kez
     uygulanabilirdi.
     """
-    row = await session.get(WebhookDeadLetter, dead_letter_id)
-    if row is None:
-        # RLS başka kiracının satırını zaten görünmez kılar; 404 doğru cevap.
-        raise NotFoundError("Kayıt bulunamadı.")
-    if row.payload is None:
-        raise ConflictError("Olay gövdesi ayrıştırılamadığı için yeniden işlenemez.")
-    if row.status is DeadLetterStatus.RESOLVED:
-        raise ConflictError("Bu olay zaten işlenmiş.")
+    async with session.begin():
+        await set_tenant_context(session, principal.tenant_id)
+        row = await session.get(WebhookDeadLetter, dead_letter_id, with_for_update=True)
+        if row is None:
+            # RLS başka kiracının satırını zaten görünmez kılar; 404 doğru cevap.
+            raise NotFoundError("Kayıt bulunamadı.")
+        if row.payload is None:
+            raise ConflictError("Olay gövdesi ayrıştırılamadığı için yeniden işlenemez.")
+        if row.status is DeadLetterStatus.RESOLVED:
+            raise ConflictError("Bu olay zaten işlenmiş.")
 
-    provider = _provider(settings)
-    try:
-        event = billing_service.event_from_stored_payload(
-            provider, payload=row.payload, event_id=row.event_id
-        )
-    except BillingError as exc:
-        raise ConflictError(f"Olay yeniden kurulamadı: {exc}") from exc
+        provider = _provider(settings)
+        try:
+            event = billing_service.event_from_stored_payload(
+                provider, payload=row.payload, event_id=row.event_id
+            )
+        except BillingError as exc:
+            raise ConflictError(f"Olay yeniden kurulamadı: {exc}") from exc
 
-    # ``TenantSessionDep`` transaction'ı ZATEN açmıştır (kiracı GUC'u
-    # transaction-local'dır); burada ikinci bir ``session.begin()`` açmak
-    # "A transaction is already begun" hatası verir. Commit bağımlılığa aittir.
-    try:
-        outcome = await billing_service.apply_webhook_event(
-            session, redis, event, provider=row.provider
-        )
+        try:
+            outcome = await billing_service.apply_webhook_event(
+                session, redis, event, provider=row.provider
+            )
+        except DeadLetterError as exc:
+            # Hâlâ uygulanamıyor: satır kuyrukta kalır (ConflictError transaction'ı
+            # geri sarar, yani "çözüldü" damgası da yazılmaz — doğru olan bu).
+            raise ConflictError(f"Olay hâlâ işlenemiyor: {exc.reason}") from exc
         if outcome in {"applied", "duplicate"}:
             await dead_letter_service.mark_resolved(session, row, redis=redis)
         record_audit(
@@ -598,25 +602,25 @@ async def retry_dead_letter(
             actor_user_id=principal.user_id,
             meta={"source": "dead_letter_retry", "outcome": outcome},
         )
-    except DeadLetterError as exc:
-        # Hâlâ uygulanamıyor: satır kuyrukta kalır (ConflictError transaction'ı
-        # geri sarar, yani "çözüldü" damgası da yazılmaz — doğru olan bu).
-        raise ConflictError(f"Olay hâlâ işlenemiyor: {exc.reason}") from exc
+        await session.flush()
+        response = DeadLetterRetryResponse(outcome=outcome, dead_letter=_dead_letter_response(row))
+        row_provider, row_event_type = row.provider, row.event_type
 
+    # Damga ve bildirim canlı webhook'taki gibi COMMIT SONRASIDIR.
     if outcome == "applied":
         await billing_service.mark_webhook_processed(
-            redis, provider=row.provider, event_id=row.event_id
+            redis, provider=row_provider, event_id=event.event_id
         )
         await notify_subscription_event(
             session, redis, settings, email_provider=email_provider, event=event
         )
     logger.info(
         "dlq_yeniden_islendi",
-        provider=row.provider,
-        event_type=row.event_type,
+        provider=row_provider,
+        event_type=row_event_type,
         outcome=outcome,
     )
-    return DeadLetterRetryResponse(outcome=outcome, dead_letter=_dead_letter_response(row))
+    return response
 
 
 @router.post("/webhook", response_model=WebhookResponse)

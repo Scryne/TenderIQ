@@ -7,6 +7,7 @@ stream'lerin istemci kopuşunu görmesini engeller.
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 
@@ -17,6 +18,9 @@ from tenderiq_core.logging import get_logger, request_id_var
 from tenderiq_core.ops import record_api_request
 
 REQUEST_ID_HEADER = "X-Request-ID"
+
+#: Dışarıdan gelen kimlik loglara ve yanıta yazılır: biçimi ve boyu sınırlıdır.
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}")
 
 logger = get_logger("tenderiq.api.request")
 
@@ -92,7 +96,9 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send)
             return
 
-        request_id = Headers(scope=scope).get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+        request_id = Headers(scope=scope).get(REQUEST_ID_HEADER, "")
+        if not _REQUEST_ID_PATTERN.fullmatch(request_id):
+            request_id = uuid.uuid4().hex
         token = request_id_var.set(request_id)
         started = time.perf_counter()
         status_code = 500

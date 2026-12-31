@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 import tenderiq_worker.db as worker_db
 from tenderiq_core.db.soft_delete import INCLUDE_DELETED
@@ -212,6 +212,9 @@ def test_kapatma_kullanicinin_diger_organizasyonunu_etkilemez(
     other_email = f"alt-{suffix}@org.com"
     _register(api_client, slug=other_slug, email=other_email)
     other_token = _login(api_client, other_email)
+    # Davet yalnız e-postası doğrulanmış hesabı "mevcut" sayar.
+    with worker_db.tenant_session(env.tenant_uuid) as session:
+        session.execute(update(User).where(User.email == env.email).values(email_verified=True))
     token_value = _invite_token(
         api_client, captured_emails, admin_token=other_token, email=env.email, role="admin"
     )
