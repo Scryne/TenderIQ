@@ -33,7 +33,7 @@ test("incele → onayla → export (citation-first uçtan uca)", async ({ page }
   await page.goto(`${page.url()}/review`);
 
   // 3) Bulgular yüklendi (grounded gereksinim metni görünür).
-  await expect(page.getByText(REQUIREMENT)).toBeVisible();
+  await expect(page.getByRole("button", { name: REQUIREMENT }).first()).toBeVisible();
 
   // 4) İlk bulguyu onayla (satır aksiyonu; title="Onayla").
   await page.getByTitle("Onayla").first().click();

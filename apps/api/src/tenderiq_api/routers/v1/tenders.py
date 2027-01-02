@@ -6,19 +6,21 @@ import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderiq_api.dependencies import (
     PrincipalDep,
     RedisDep,
+    SettingsDep,
     StorageDep,
     TenantSessionDep,
     require_role,
@@ -30,6 +32,7 @@ from tenderiq_api.errors import (
     QuotaExceededError,
     ValidationFailedError,
 )
+from tenderiq_core.dates import parse_tr_date
 from tenderiq_core.db.soft_delete import INCLUDE_DELETED
 from tenderiq_core.db.tenant import set_tenant_context
 from tenderiq_core.findings import (
@@ -91,6 +94,39 @@ class TenderResponse(BaseModel):
     title: str
     status: TenderStatus
     created_by: uuid.UUID | None
+
+
+class TenderDeadline(BaseModel):
+    """İhalenin teklif tarihi: ham metin ve ayrıştırılabildiyse takvim günü."""
+
+    label: str
+    value_text: str
+    due_date: date | None
+
+
+class TenderOverview(BaseModel):
+    """Liste ve panel satırının ihtiyaç duyduğu sayılar."""
+
+    id: uuid.UUID
+    created_at: datetime
+    document_count: int
+    page_count: int
+    finding_count: int
+    #: Onaylanan, düzeltilen ya da reddedilen bulgular.
+    decided_count: int
+    #: Yüksek risk ve karşılanmayan gereksinim; panelin "eleme riski" tanımıyla aynı.
+    exposure_count: int
+    deadline: TenderDeadline | None
+
+
+class DeletedTender(BaseModel):
+    """Saklama penceresi dolmamış, geri alınabilir ihale."""
+
+    id: uuid.UUID
+    title: str
+    deleted_at: datetime
+    #: Bu andan sonra kayıt ve dosyalar kalıcı silinir.
+    purge_at: datetime
 
 
 class DocumentCreate(BaseModel):
@@ -350,6 +386,149 @@ async def list_tenders(session: TenantSessionDep) -> list[TenderResponse]:
     """Aktif kiracının ihalelerini listeler (RLS ile filtrelenir)."""
     result = await session.execute(select(Tender).order_by(Tender.created_at.desc()))
     return [TenderResponse.model_validate(t) for t in result.scalars().all()]
+
+
+_FINDING_MODELS = (Requirement, Deliverable, RiskFlag, TimelineEvent, ComplianceResult)
+_TIMEZONE = ZoneInfo("Europe/Istanbul")
+
+
+@router.get("/overview", response_model=list[TenderOverview])
+async def list_tender_overviews(session: TenantSessionDep) -> list[TenderOverview]:
+    """Her ihalenin belge, sayfa, bulgu ve karar sayısı ile teklif tarihi.
+
+    İstemci bunu ihale başına beş bulgu çağrısıyla toplasaydı liste büyüdükçe istek
+    sayısı da büyürdü. Kaynağına bağlanamayan bulgu (ADR-0006) ve silinen belgenin
+    bulguları sayılmaz; sayılar inceleme ekranındaki listelerle birebir aynıdır.
+    """
+    tenders = (
+        (await session.execute(select(Tender).order_by(Tender.created_at.desc()))).scalars().all()
+    )
+    documents = {
+        tender_id: (count, pages)
+        for tender_id, count, pages in (
+            await session.execute(
+                select(
+                    Document.tender_id,
+                    func.count(),
+                    func.coalesce(func.sum(Document.page_count), 0),
+                ).group_by(Document.tender_id)
+            )
+        ).all()
+    }
+
+    rows = union_all(
+        *(
+            select(
+                model.tender_id.label("tender_id"),
+                (model.review_status != ReviewStatus.PENDING).label("decided"),
+            )
+            .join(ParsedElement, model.source_element_id == ParsedElement.id)
+            .join(Document, model.document_id == Document.id)
+            for model in _FINDING_MODELS
+        )
+    ).subquery()
+    findings = {
+        tender_id: (total, decided)
+        for tender_id, total, decided in (
+            await session.execute(
+                select(
+                    rows.c.tender_id, func.count(), func.count().filter(rows.c.decided)
+                ).group_by(rows.c.tender_id)
+            )
+        ).all()
+    }
+
+    exposed = union_all(
+        select(RiskFlag.tender_id.label("tender_id"))
+        .join(ParsedElement, RiskFlag.source_element_id == ParsedElement.id)
+        .join(Document, RiskFlag.document_id == Document.id)
+        .where(
+            RiskFlag.severity == RiskSeverity.HIGH,
+            RiskFlag.review_status != ReviewStatus.REJECTED,
+        ),
+        select(ComplianceResult.tender_id.label("tender_id"))
+        .join(ParsedElement, ComplianceResult.source_element_id == ParsedElement.id)
+        .join(Document, ComplianceResult.document_id == Document.id)
+        .where(
+            ComplianceResult.status == ComplianceStatus.UNMET,
+            ComplianceResult.review_status != ReviewStatus.REJECTED,
+        ),
+    ).subquery()
+    exposures: dict[uuid.UUID, int] = dict(
+        (
+            await session.execute(
+                select(exposed.c.tender_id, func.count()).group_by(exposed.c.tender_id)
+            )
+        ).all()
+    )
+
+    today = datetime.now(_TIMEZONE).date()
+    deadlines: dict[uuid.UUID, TenderDeadline] = {}
+    events = await session.execute(
+        select(TimelineEvent)
+        .join(ParsedElement, TimelineEvent.source_element_id == ParsedElement.id)
+        .join(Document, TimelineEvent.document_id == Document.id)
+        .where(
+            TimelineEvent.kind.in_((TimelineKind.BID_DEADLINE, TimelineKind.TENDER_DATE)),
+            TimelineEvent.review_status != ReviewStatus.REJECTED,
+        )
+        .order_by(TimelineEvent.tender_id, TimelineEvent.seq)
+    )
+    for event in events.scalars():
+        candidate = TenderDeadline(
+            label=event.label,
+            value_text=event.value_text,
+            due_date=parse_tr_date(event.value_text),
+        )
+        current = deadlines.get(event.tender_id)
+        if current is None or _deadline_rank(candidate, today) < _deadline_rank(current, today):
+            deadlines[event.tender_id] = candidate
+
+    return [
+        TenderOverview(
+            id=tender.id,
+            created_at=tender.created_at,
+            document_count=documents.get(tender.id, (0, 0))[0],
+            page_count=documents.get(tender.id, (0, 0))[1] or 0,
+            finding_count=findings.get(tender.id, (0, 0))[0],
+            decided_count=findings.get(tender.id, (0, 0))[1],
+            exposure_count=exposures.get(tender.id, 0),
+            deadline=deadlines.get(tender.id),
+        )
+        for tender in tenders
+    ]
+
+
+def _deadline_rank(deadline: TenderDeadline, today: date) -> tuple[int, int]:
+    """Önce yaklaşan (en yakını), sonra geçmiş (en yenisi), en sonda tarihsiz."""
+    if deadline.due_date is None:
+        return (2, 0)
+    days = (deadline.due_date - today).days
+    return (0, days) if days >= 0 else (1, -days)
+
+
+@router.get("/deleted", response_model=list[DeletedTender])
+async def list_deleted_tenders(
+    session: TenantSessionDep, settings: SettingsDep
+) -> list[DeletedTender]:
+    """Geri alınabilir silinmiş ihaleler, en son silinen önce."""
+    window = timedelta(days=settings.data_retention_days)
+    result = await session.execute(
+        select(Tender)
+        .where(Tender.deleted_at > datetime.now(UTC) - window)
+        .order_by(Tender.deleted_at.desc())
+        .execution_options(**{INCLUDE_DELETED: True})
+    )
+    return [
+        DeletedTender(
+            id=tender.id,
+            title=tender.title,
+            deleted_at=tender.deleted_at,
+            purge_at=tender.deleted_at + window,
+        )
+        for tender in result.scalars()
+        if tender.deleted_at is not None
+    ]
 
 
 @router.get("/{tender_id}", response_model=TenderResponse)

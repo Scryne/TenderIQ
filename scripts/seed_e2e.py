@@ -17,6 +17,7 @@ güvenlidir (idempotent): var olan kayıtlar yeniden kullanılır.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -34,6 +35,7 @@ from tenderiq_core.findings import (
     RiskSeverity,
 )
 from tenderiq_core.models import (
+    DeadLetterKind,
     Document,
     DocumentKind,
     DocumentStatus,
@@ -48,6 +50,7 @@ from tenderiq_core.models import (
     Tender,
     TenderStatus,
     User,
+    WebhookDeadLetter,
 )
 from tenderiq_core.parsing.types import ElementKind, ParseSource
 from tenderiq_core.security.passwords import hash_password
@@ -66,6 +69,8 @@ E2E_VIEWER_EMAIL = "izleyici@tenderiq-e2e.com"
 E2E_SECOND_ORG_NAME = "E2E İkinci Org"
 E2E_SECOND_ORG_SLUG = "tiq-e2e-ikinci"
 E2E_PARTIAL_TENDER_TITLE = "E2E Eksik Analiz İhalesi"
+# Belge ve ihale silme (e2e/silme-ve-geri-alma.spec.ts).
+E2E_DELETE_TENDER_TITLE = "E2E Silme İhalesi"
 QUOTE = "Yüklenici tüm idari maddeleri eksiksiz karşılamak zorundadır."
 
 
@@ -205,7 +210,7 @@ def _seed_findings(
         return tender.id
 
 
-def _seed_viewer(factory: sessionmaker[Session], tenant_id: uuid.UUID) -> None:
+def _seed_viewer(factory: sessionmaker[Session], tenant_id: uuid.UUID) -> uuid.UUID:
     """Ana organizasyonda izleyici, ikinci (boş) organizasyonda yönetici olan kullanıcı."""
     with factory() as session, session.begin():
         second = session.scalar(
@@ -236,6 +241,7 @@ def _seed_viewer(factory: sessionmaker[Session], tenant_id: uuid.UUID) -> None:
                     Membership(user_id=viewer.id, organization_id=organization_id, role=role)
                 )
                 session.flush()
+        return second.id
 
 
 def _seed_partial_tender(
@@ -301,11 +307,80 @@ def _seed_partial_tender(
         )
 
 
+def _seed_delete_tender(
+    factory: sessionmaker[Session], tenant_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """İki belgeli ihale; önceki koşuda silinen belge ve ihale yerine yenisi açılır."""
+    with factory() as session, session.begin():
+        set_tenant_context_sync(session, tenant_id)
+        previous = session.scalars(
+            select(Tender)
+            .where(Tender.title == E2E_DELETE_TENDER_TITLE)
+            .execution_options(include_deleted=True)
+        ).all()
+        for tender in previous:
+            tender.title = f"{E2E_DELETE_TENDER_TITLE} (eski {tender.id})"
+            tender.deleted_at = tender.deleted_at or datetime.now(UTC)
+        tender = Tender(
+            tenant_id=tenant_id,
+            title=E2E_DELETE_TENDER_TITLE,
+            status=TenderStatus.REVIEW_READY,
+            created_by=user_id,
+        )
+        session.add(tender)
+        session.flush()
+        for filename in ("kalacak.pdf", "silinecek.pdf"):
+            document = Document(
+                tenant_id=tenant_id,
+                tender_id=tender.id,
+                filename=filename,
+                content_type="application/pdf",
+                storage_key=f"{tenant_id}/{tender.id}/{uuid.uuid4()}/{filename}",
+                kind=DocumentKind.OTHER,
+                status=DocumentStatus.UPLOADED,
+                size_bytes=2048,
+            )
+            session.add(document)
+            session.flush()
+            session.add(
+                Job(tenant_id=tenant_id, document_id=document.id, status=JobStatus.REVIEW_READY)
+            )
+
+
+def _seed_dead_letter(factory: sessionmaker[Session], tenant_id: uuid.UUID) -> None:
+    """Uygulanamamış bir ödeme olayı. Kuyruk satırı silinemez; her koşuda yenisi eklenir."""
+    event_id = f"e2e_seed_{uuid.uuid4()}"
+    now = datetime.now(UTC)
+    with factory() as session, session.begin():
+        session.add(
+            WebhookDeadLetter(
+                tenant_id=tenant_id,
+                provider="fake",
+                event_id=event_id,
+                event_type="subscription.activated",
+                signature_valid=True,
+                kind=DeadLetterKind.TRANSIENT,
+                error="Veritabanı geçici olarak yanıt vermedi.",
+                payload={
+                    "event_id": event_id,
+                    "event_type": "subscription.activated",
+                    "tenant_id": str(tenant_id),
+                    "plan": "pro",
+                    "status": "active",
+                    "occurred_at": now.isoformat(),
+                },
+                last_attempt_at=now,
+            )
+        )
+
+
 def main() -> None:
     engine = create_sync_engine()
     factory = create_sync_session_factory(engine)
     tenant_id, user_id = _seed_identity(factory)
-    _seed_viewer(factory, tenant_id)
+    second_id = _seed_viewer(factory, tenant_id)
+    _seed_dead_letter(factory, second_id)
+    _seed_delete_tender(factory, tenant_id, user_id)
     # Eksik ihale ÖNCE: liste en yeniden sıralı, CSP ve Lighthouse ilk ihaleyi
     # açıyor ve onların PDF'li ihaleyi ölçmesi gerekiyor.
     _seed_partial_tender(factory, tenant_id, user_id)

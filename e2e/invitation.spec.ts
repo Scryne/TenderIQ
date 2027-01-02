@@ -83,7 +83,7 @@ test("yönetici davet eder → davetli katılır → panele girer", async ({
   // 6) Ve davetli gerçekten ÜYE oldu. Satıra göre aranır: e-posta hem hücrede
   //    hem içindeki öğede geçiyor ve düz `getByText` iki eşleşme buluyor.
   await page.getByRole("tab", { name: "Üyeler" }).click();
-  const memberRow = page.getByRole("row").filter({ hasText: invitee.email });
+  const memberRow = page.getByRole("listitem").filter({ hasText: invitee.email });
   await expect(memberRow).toHaveCount(1);
   await expect(memberRow).toContainText("Ayşe Demir");
 });

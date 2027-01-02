@@ -60,6 +60,13 @@ _POLICY_EXPR_SQL = text(
 )
 
 
+#: Bağlamsız okumaya BİLEREK izin veren politikalar (migration 0020/0021). Kimliksiz
+#: webhook ucu, kiracısı bilinmeyen ödeme olayını da yazıp saymak zorundadır. İstisna
+#: politika adıyla tutulur: aynı tabloya eklenen başka bir bağlamsız politika testi
+#: düşürür. Kiracı bağlamındaki sınırı ``test_odeme_kuyrugu_kiraciya_kapali`` sınar.
+_SERVICE_READ_POLICIES = {("webhook_dead_letter", "webhook_dead_letter_service_select")}
+
+
 def _pooled_engine(url: str):
     """Bağlantıyı GERÇEKTEN yeniden kullanan motor.
 
@@ -101,6 +108,7 @@ def test_baglam_birakilmis_baglantida_hicbir_tablo_cokmez(app_database_url: str)
             # 2) Aynı bağlantıda her RLS tablosunu sorgula.
             crashed: list[tuple[str, str]] = []
             leaked: list[tuple[str, int]] = []
+            exempt = {table for table, _ in _SERVICE_READ_POLICIES}
             for table in tables:
                 with connection.begin():
                     try:
@@ -110,7 +118,7 @@ def test_baglam_birakilmis_baglantida_hicbir_tablo_cokmez(app_database_url: str)
                     except DBAPIError as exc:
                         crashed.append((table, type(exc.orig).__name__))
                         continue
-                if count:
+                if count and table not in exempt:
                     leaked.append((table, int(count)))
 
             assert not crashed, (
@@ -119,6 +127,65 @@ def test_baglam_birakilmis_baglantida_hicbir_tablo_cokmez(app_database_url: str)
             )
             # Çökmemek yetmez: fail-closed davranış satır DÖNDÜRMEMEKtir.
             assert not leaked, f"Bağlam yokken satır döndü (izolasyon ihlali): {leaked}"
+    finally:
+        engine.dispose()
+
+
+def test_baglamsiz_okuma_yalniz_adi_bilinen_politikada(app_database_url: str) -> None:
+    """Muaf tabloda bağlamsız okumayı açan tek politika, adı bilinen servis politikasıdır."""
+    engine = create_engine(app_database_url)
+    try:
+        with engine.connect() as connection, connection.begin():
+            rows = connection.execute(
+                text(
+                    "SELECT tablename, policyname, qual FROM pg_policies "
+                    "WHERE schemaname = 'public' AND cmd IN ('SELECT', 'ALL')"
+                )
+            ).all()
+    finally:
+        engine.dispose()
+    tables = {table for table, _ in _SERVICE_READ_POLICIES}
+    open_reads = {
+        (table, policy)
+        for table, policy, qual in rows
+        if table in tables and "tenant_id = app_current_tenant()" not in (qual or "")
+    }
+    assert open_reads == _SERVICE_READ_POLICIES
+
+
+def test_odeme_kuyrugu_kiraciya_kapali(app_database_url: str) -> None:
+    """Kiracı bağlamında yalnız kendi olayı görünür: başkasınınki de sahipsiz olan da görünmez."""
+    mine, other = uuid.uuid4(), uuid.uuid4()
+    rows = {"benim": mine, "baskasinin": other, "sahipsiz": None}
+    prefix = f"rls-{uuid.uuid4().hex}"
+    engine = _pooled_engine(app_database_url)
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                for name, tenant in rows.items():
+                    connection.execute(
+                        text(
+                            "INSERT INTO webhook_dead_letter (tenant_id, provider, event_id, "
+                            "event_type, signature_valid, kind, status, error, attempts, "
+                            "last_attempt_at) VALUES (:tenant, 'fake', :event, 'test', true, "
+                            "'PERMANENT', 'PENDING', 'test', 1, now())"
+                        ),
+                        {"tenant": tenant, "event": f"{prefix}-{name}"},
+                    )
+                query = text(
+                    "SELECT event_id FROM webhook_dead_letter WHERE event_id LIKE :p ORDER BY 1"
+                )
+                seen = connection.execute(query, {"p": f"{prefix}%"}).scalars().all()
+                assert len(seen) == 3, "satırlar yazılmadı; testin ön koşulu bozuk"
+
+                connection.execute(
+                    text("SELECT set_config('app.current_tenant', :t, true)"), {"t": str(mine)}
+                )
+                seen = connection.execute(query, {"p": f"{prefix}%"}).scalars().all()
+                assert list(seen) == [f"{prefix}-benim"]
+            finally:
+                transaction.rollback()
     finally:
         engine.dispose()
 

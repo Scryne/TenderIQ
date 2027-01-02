@@ -713,6 +713,38 @@
         "title": "DeadLetterStatus",
         "type": "string"
       },
+      "DeletedTender": {
+        "description": "Saklama penceresi dolmamış, geri alınabilir ihale.",
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purge_at": {
+            "format": "date-time",
+            "title": "Purge At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "deleted_at",
+          "purge_at"
+        ],
+        "title": "DeletedTender",
+        "type": "object"
+      },
       "DeliverableKind": {
         "description": "Sunulacak belge tipi (§8.1 ``Deliverable``).",
         "enum": [
@@ -2037,6 +2069,9 @@
             "title": "Page",
             "type": "integer"
           },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
           "section": {
             "anyOf": [
               {
@@ -2076,6 +2111,7 @@
           "tender_title",
           "text",
           "source",
+          "review_status",
           "page",
           "section"
         ],
@@ -2967,6 +3003,38 @@
         "title": "TenderCreate",
         "type": "object"
       },
+      "TenderDeadline": {
+        "description": "İhalenin teklif tarihi: ham metin ve ayrıştırılabildiyse takvim günü.",
+        "properties": {
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value_text": {
+            "title": "Value Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value_text",
+          "due_date"
+        ],
+        "title": "TenderDeadline",
+        "type": "object"
+      },
       "TenderExportRequest": {
         "additionalProperties": false,
         "description": "Export isteği: biçim + onay bekleyenler dahil mi.",
@@ -2982,6 +3050,63 @@
           }
         },
         "title": "TenderExportRequest",
+        "type": "object"
+      },
+      "TenderOverview": {
+        "description": "Liste ve panel satırının ihtiyaç duyduğu sayılar.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TenderDeadline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decided_count": {
+            "title": "Decided Count",
+            "type": "integer"
+          },
+          "document_count": {
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "exposure_count": {
+            "title": "Exposure Count",
+            "type": "integer"
+          },
+          "finding_count": {
+            "title": "Finding Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "document_count",
+          "page_count",
+          "finding_count",
+          "decided_count",
+          "exposure_count",
+          "deadline"
+        ],
+        "title": "TenderOverview",
         "type": "object"
       },
       "TenderResponse": {
@@ -5963,6 +6088,114 @@
           }
         },
         "summary": "Create Tender",
+        "tags": [
+          "tenders"
+        ]
+      }
+    },
+    "/api/v1/tenders/deleted": {
+      "get": {
+        "description": "Geri alınabilir silinmiş ihaleler, en son silinen önce.",
+        "operationId": "list_deleted_tenders_api_v1_tenders_deleted_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedTender"
+                  },
+                  "title": "Response List Deleted Tenders Api V1 Tenders Deleted Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deleted Tenders",
+        "tags": [
+          "tenders"
+        ]
+      }
+    },
+    "/api/v1/tenders/overview": {
+      "get": {
+        "description": "Her ihalenin belge, sayfa, bulgu ve karar sayısı ile teklif tarihi.\n\nİstemci bunu ihale başına beş bulgu çağrısıyla toplasaydı liste büyüdükçe istek\nsayısı da büyürdü. Kaynağına bağlanamayan bulgu (ADR-0006) ve silinen belgenin\nbulguları sayılmaz; sayılar inceleme ekranındaki listelerle birebir aynıdır.",
+        "operationId": "list_tender_overviews_api_v1_tenders_overview_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TenderOverview"
+                  },
+                  "title": "Response List Tender Overviews Api V1 Tenders Overview Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tender Overviews",
         "tags": [
           "tenders"
         ]

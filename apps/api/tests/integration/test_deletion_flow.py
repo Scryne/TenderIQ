@@ -334,3 +334,24 @@ def test_silme_kiracilar_arasi_izole(env: DeletionEnv, api_client: TestClient) -
         env.client.get(f"/api/v1/tenders/{env.tender_id}", headers=_auth(env.token)).status_code
         == 200
     )
+
+
+def test_silinen_ihale_listede_gorunur_ve_geri_alininca_duser(
+    env: DeletionEnv, api_client: TestClient
+) -> None:
+    headers = _auth(env.token)
+    assert env.client.get("/api/v1/tenders/deleted", headers=headers).json() == []
+
+    assert env.client.delete(f"/api/v1/tenders/{env.tender_id}", headers=headers).status_code == 204
+    listed = env.client.get("/api/v1/tenders/deleted", headers=headers).json()
+    assert [item["id"] for item in listed] == [env.tender_id]
+    assert listed[0]["purge_at"] > listed[0]["deleted_at"]
+
+    suffix = uuid.uuid4().hex[:8]
+    _, other = _register_and_login(
+        api_client, slug=f"org-del-{suffix}", email=f"del-{suffix}@org.com"
+    )
+    assert api_client.get("/api/v1/tenders/deleted", headers=_auth(other)).json() == []
+
+    env.client.post(f"/api/v1/tenders/{env.tender_id}/restore", headers=headers)
+    assert env.client.get("/api/v1/tenders/deleted", headers=headers).json() == []

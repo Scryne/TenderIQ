@@ -95,6 +95,7 @@ class PanelExposure(BaseModel):
     tender_title: str
     text: str
     source: Literal["risk", "compliance"]
+    review_status: ReviewStatus
     page: int
     section: str | None
 
@@ -237,6 +238,7 @@ async def get_panel(
             tender_title=title,
             text=row.requirement_text,
             source="compliance",
+            review_status=row.review_status,
             page=element.page,
             section=element.section,
         )
@@ -249,6 +251,7 @@ async def get_panel(
             tender_title=title,
             text=row.text,
             source="risk",
+            review_status=row.review_status,
             page=element.page,
             section=element.section,
         )

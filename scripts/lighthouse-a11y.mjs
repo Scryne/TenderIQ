@@ -4,7 +4,7 @@
  * **Neden bir betik.** `chrome-devtools` MCP bu projede kurulu değil (bkz.
  * CLAUDE.md); Lighthouse'u elle 15 kez koşturmak hem yavaş hem de skorların
  * hangi yapılandırmayla alındığını belirsiz bırakıyor. Ölçümün tekrar
- * üretilebilir olması gerekiyor: DESIGN.md §12 skor eşiğini (≥95) bir görev
+ * üretilebilir olması gerekiyor: proje skor eşiğini (≥95) bir görev
  * kapatma koşulu yapıyor, yani sayının nereden geldiği önemli.
  *
  * **Kimlikli sayfalar da ölçülür.** Ürünün asıl yüzeyi (`/tenders`, `/panel`,
@@ -87,7 +87,7 @@ const CATEGORIES = (arg("--categories", "accessibility") ?? "accessibility")
   .map((c) => c.trim())
   .filter(Boolean);
 
-/** DESIGN.md §12 eşiği yalnız erişilebilirlik için geçerlidir. */
+/** Eşik yalnız erişilebilirlik için geçerlidir. */
 const A11Y_MIN_SCORE = Number(arg("--min-a11y", "95"));
 
 /**

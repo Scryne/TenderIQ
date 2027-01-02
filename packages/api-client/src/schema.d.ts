@@ -1007,6 +1007,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenders/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deleted Tenders
+         * @description Geri alınabilir silinmiş ihaleler, en son silinen önce.
+         */
+        get: operations["list_deleted_tenders_api_v1_tenders_deleted_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenders/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tender Overviews
+         * @description Her ihalenin belge, sayfa, bulgu ve karar sayısı ile teklif tarihi.
+         *
+         *     İstemci bunu ihale başına beş bulgu çağrısıyla toplasaydı liste büyüdükçe istek
+         *     sayısı da büyürdü. Kaynağına bağlanamayan bulgu (ADR-0006) ve silinen belgenin
+         *     bulguları sayılmaz; sayılar inceleme ekranındaki listelerle birebir aynıdır.
+         */
+        get: operations["list_tender_overviews_api_v1_tenders_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenders/{tender_id}": {
         parameters: {
             query?: never;
@@ -1722,6 +1766,29 @@ export interface components {
          */
         DeadLetterStatus: "pending" | "resolved" | "discarded";
         /**
+         * DeletedTender
+         * @description Saklama penceresi dolmamış, geri alınabilir ihale.
+         */
+        DeletedTender: {
+            /**
+             * Deleted At
+             * Format: date-time
+             */
+            deleted_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Purge At
+             * Format: date-time
+             */
+            purge_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * DeliverableKind
          * @description Sunulacak belge tipi (§8.1 ``Deliverable``).
          * @enum {string}
@@ -2369,6 +2436,7 @@ export interface components {
             id: string;
             /** Page */
             page: number;
+            review_status: components["schemas"]["ReviewStatus"];
             /** Section */
             section: string | null;
             /**
@@ -2748,6 +2816,18 @@ export interface components {
             title: string;
         };
         /**
+         * TenderDeadline
+         * @description İhalenin teklif tarihi: ham metin ve ayrıştırılabildiyse takvim günü.
+         */
+        TenderDeadline: {
+            /** Due Date */
+            due_date: string | null;
+            /** Label */
+            label: string;
+            /** Value Text */
+            value_text: string;
+        };
+        /**
          * TenderExportRequest
          * @description Export isteği: biçim + onay bekleyenler dahil mi.
          */
@@ -2759,6 +2839,33 @@ export interface components {
              * @default false
              */
             include_pending: boolean;
+        };
+        /**
+         * TenderOverview
+         * @description Liste ve panel satırının ihtiyaç duyduğu sayılar.
+         */
+        TenderOverview: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            deadline: components["schemas"]["TenderDeadline"] | null;
+            /** Decided Count */
+            decided_count: number;
+            /** Document Count */
+            document_count: number;
+            /** Exposure Count */
+            exposure_count: number;
+            /** Finding Count */
+            finding_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Page Count */
+            page_count: number;
         };
         /**
          * TenderResponse
@@ -4493,6 +4600,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deleted_tenders_api_v1_tenders_deleted_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedTender"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tender_overviews_api_v1_tenders_overview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenderOverview"][];
                 };
             };
             /** @description Validation Error */

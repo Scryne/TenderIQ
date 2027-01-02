@@ -1,8 +1,8 @@
 /**
- * DESIGN.md §14 görsel doğrulama döngüsünün motoru.
+ * Görsel doğrulama: DESIGN.md, "Doğrulama" bölümü.
  *
  * `chrome-devtools` MCP bu projede kurulu değil; yerine apps/web'de zaten kurulu olan
- * Playwright + Chromium kullanılır. Script §14.2'deki dört zorunlu viewport'ta ekran
+ * Playwright + Chromium kullanılır. Script dört zorunlu viewport'ta ekran
  * görüntüsü alır, konsol hatalarını toplar ve yatay taşmayı ölçer.
  *
  * Kullanım (Git Bash'te rotayı **baştaki eğik çizgi olmadan** ver — MSYS, `/x/y`
@@ -24,7 +24,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
 const SHOTS = join(ROOT, "design", "shots");
 
-// §14.2 — dört zorunlu viewport. Ad → [genişlik, yükseklik].
+// Dört zorunlu viewport. Ad → [genişlik, yükseklik].
 const VIEWPORTS = {
   375: [375, 812],
   768: [768, 1024],
@@ -50,7 +50,7 @@ const only = onlyFlag?.slice("--only=".length).split(",");
 const baseUrl = process.env.SHOOT_BASE_URL ?? "http://localhost:3000";
 
 // Kimlik gerektiren ekranlar (/usage, /tenders, /settings…) girişsiz çekilirse
-// yalnızca /login'in ekran görüntüsü alınır ve §14 döngüsü sessizce hiçbir şey
+// yalnızca /login'in ekran görüntüsü alınır ve doğrulama sessizce hiçbir şey
 // doğrulamamış olur. Oturum her viewport için yeniden açılır: her viewport
 // kendi tarayıcı bağlamıdır ve çerezler paylaşılmaz.
 //
@@ -143,7 +143,7 @@ for (const [name, [width, height]] of targets) {
   // Girişte tek seferlik animasyonlar bitsin; skeleton'lar yerine otursun.
   await page.waitForTimeout(700);
 
-  // §15 responsive maddesi: yatay kaydırma yok — ölçülür, göz kararı değil.
+  // Yatay kaydırma yok: ölçülür, göz kararı değil.
   const overflow = await page.evaluate(() => {
     const d = document.documentElement;
     return { scrollWidth: d.scrollWidth, clientWidth: d.clientWidth };

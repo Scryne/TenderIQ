@@ -48,7 +48,7 @@ test("izleyici bulguyu okur, karar düğmesi görmez", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sil", exact: true })).toHaveCount(0);
 
   await page.goto(`${page.url()}/review`);
-  await expect(page.getByText("Geçici teminat mektubu sunulmalıdır.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Geçici teminat mektubu sunulmalıdır." }).first()).toBeVisible();
   await expect(page.getByTitle("Onayla")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rapor indir" })).toHaveCount(0);
 
@@ -70,4 +70,39 @@ test("çalışma alanı değişince eski alanın ihaleleri görünmez", async ({
   await sidebar.getByRole("link", { name: "İhalelerim" }).click();
   await expect(page.getByText("Henüz ihale projesi yok")).toBeVisible();
   await expect(page.getByText(READY)).toHaveCount(0);
+});
+
+test("bulgular yüklenemezse 'bulgu yok' denmez", async ({ page }) => {
+  await login(page, "e2e@tenderiq-e2e.com");
+  await openTender(page, READY);
+  const broken = /\/(requirements|deliverables|risks|timeline|compliance)(\?|$)/;
+  await page.route(broken, (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.goto(`${page.url()}/review`);
+  await expect(page.getByText("Bulgular yüklenemedi")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Bulgu çıkarılmadı")).toHaveCount(0);
+
+  // Sunucu düzelince aynı ekrandan toparlanır.
+  await page.unroute(broken);
+  await page.getByRole("button", { name: "Yeniden dene" }).first().click();
+  await expect(page.getByTitle("Onayla").first()).toBeVisible();
+});
+
+test("kaydedilemeyen karar geri alınır ve aynı bulguda kalınır", async ({ page }) => {
+  await login(page, "e2e@tenderiq-e2e.com");
+  await openTender(page, READY);
+  await page.goto(`${page.url()}/review`);
+  const panel = page.getByRole("region", { name: "Karar" });
+  const title = panel.getByRole("heading").first();
+  await expect(title).toBeVisible();
+  const before = await title.innerText();
+
+  await page.route("**/api/v1/**", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 500, body: "{}" })
+      : route.continue(),
+  );
+  await page.getByTitle("Reddet").first().click();
+  await expect(page.getByText(/güncellenemedi/)).toBeVisible();
+  await expect(title).toHaveText(before);
+  await expect(panel.getByTitle("Onayla")).toBeVisible();
 });

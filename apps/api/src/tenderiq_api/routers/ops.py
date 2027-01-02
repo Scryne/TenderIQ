@@ -150,9 +150,8 @@ async def ops_metrics(
         request.app.state.redis,
         window_minutes=window or settings.ops_metrics_window_minutes,
     )
-    # Kuyruk boyutu Redis kümesinden okunur, veritabanından DEĞİL: ops ucu
-    # kiracı bağlamı kurmaz ve `webhook_dead_letter` SELECT'i RLS'ye tabidir,
-    # yani DB'den yapılan bir sayım her zaman sıfır dönerdi — sessizce yanlış
-    # bir 'her şey yolunda' metriği.
+    # Kuyruk boyutu Redis kümesinden okunur: ops ucu veritabanı oturumu açmaz ve
+    # metrikler veritabanı yavaşladığında da cevap verebilmelidir. (Bağlamsız bir
+    # oturum `webhook_dead_letter`ı okuyabilir; engel RLS değil, bu tercihtir.)
     dead_letter_pending = await dead_letter_service.pending_count(request.app.state.redis)
     return _to_response(snapshot, dead_letter_pending=dead_letter_pending)

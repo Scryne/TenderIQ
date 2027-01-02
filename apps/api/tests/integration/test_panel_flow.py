@@ -314,6 +314,8 @@ def test_maruziyet_yalniz_yuksek_risk_ve_karsilanmayan_gereksinim(panel_env: Pan
     assert exposures[0]["source"] == "compliance"
     assert exposures[0]["text"] == "ISO 27001 belgesi zorunludur."
     assert exposures[1]["source"] == "risk"
+    # Panel kararı aynı satırda verdirir; düğmenin çizilip çizilmeyeceği buna bağlı.
+    assert [item["review_status"] for item in exposures] == ["pending", "pending"]
 
 
 def test_limit_parametresi_uygulanir(panel_env: PanelEnv) -> None:
@@ -385,3 +387,32 @@ def test_panel_kiracilar_arasi_sizdirmaz(panel_env: PanelEnv, api_client: TestCl
     assert body["deadlines"] == []
     assert body["exposures"] == []
     assert body["in_progress"] == []
+
+
+def test_ihale_ozeti_bulgu_ve_karar_sayar(panel_env: PanelEnv) -> None:
+    response = panel_env.client.get("/api/v1/tenders/overview", headers=_auth(panel_env.token))
+    assert response.status_code == 200, response.text
+    by_id = {item["id"]: item for item in response.json()}
+    ready = by_id[panel_env.ready_id]
+
+    assert ready["document_count"] == 1
+    # 4 takvim + 2 risk + 2 uygunluk; reddedilen takvim öğesi karar verilmiş sayılır.
+    assert ready["finding_count"] == 8
+    assert ready["decided_count"] == 1
+    assert ready["exposure_count"] == 2
+    # Teklif tarihi türünde olmayan (yarınki, reddedilmiş) öğe teklif tarihi sayılmaz.
+    assert ready["deadline"]["due_date"] == NEAR.isoformat()
+
+    busy = by_id[panel_env.busy_id]
+    assert busy["finding_count"] == 0
+    assert busy["deadline"] is None
+
+
+def test_ihale_ozeti_baska_kiraciyi_gostermez(panel_env: PanelEnv, api_client: TestClient) -> None:
+    suffix = uuid.uuid4().hex[:8]
+    _, token = _register_and_login(
+        api_client, slug=f"org-ozt-{suffix}", email=f"ozt-{suffix}@org.com"
+    )
+    response = api_client.get("/api/v1/tenders/overview", headers=_auth(token))
+    assert response.status_code == 200
+    assert response.json() == []
