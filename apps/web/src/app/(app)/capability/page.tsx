@@ -169,7 +169,7 @@ export default function CapabilityProfilePage() {
             className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2"
           >
             <p>
-              {formatNumber(trimmed.length)} karakter
+              {!profile.isError && `${formatNumber(trimmed.length)} karakter`}
               {tooShort && "; uygunluk değerlendirmesi için kısa görünüyor"}
             </p>
             {dirty ? (

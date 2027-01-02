@@ -229,7 +229,10 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       reviewReady={reviewReady}
       notice={reviewReady ? <AnalysisNotice tenderId={tenderId} className="mb-4" /> : undefined}
       deleteAction={
-        <DeleteTenderDialog tenderId={tenderId} title={tender.data?.title ?? "Bu ihale"} />
+        // Adı bilinmeyen ihale silinmeye sunulmaz.
+        tender.data == null ? undefined : (
+          <DeleteTenderDialog tenderId={tenderId} title={tender.data.title} />
+        )
       }
       documentAction={
         canWrite

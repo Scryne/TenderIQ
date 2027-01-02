@@ -94,7 +94,10 @@ export function TenderDetailView({
               </Link>
             </Button>
           ) : (
-            <p className="text-sm text-ink-2">Analiz bitince inceleme açılır</p>
+            // Belgeler okunamadıysa analizin bitip bitmediği bilinmez.
+            documentsState === "ready" && (
+              <p className="text-sm text-ink-2">Analiz bitince inceleme açılır</p>
+            )
           )}
         </div>
       </header>

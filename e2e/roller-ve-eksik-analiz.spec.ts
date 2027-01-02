@@ -80,6 +80,7 @@ test("bulgular yüklenemezse 'bulgu yok' denmez", async ({ page }) => {
   await page.goto(`${page.url()}/review`);
   await expect(page.getByText("Bulgular yüklenemedi")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Bulgu çıkarılmadı")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Tümü/ })).toHaveText("Tümü");
 
   // Sunucu düzelince aynı ekrandan toparlanır.
   await page.unroute(broken);

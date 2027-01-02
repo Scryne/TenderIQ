@@ -369,11 +369,7 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
           bulkPending={bulk.isPending}
           pending={findings.isPending}
           emptyText={emptyText}
-          unavailable={
-            filters.category === "all"
-              ? findings.failed.length > 0
-              : findings.failed.includes(filters.category)
-          }
+          failed={findings.failed}
           notice={
             <>
               <AnalysisNotice tenderId={tenderId} className="mt-2" />

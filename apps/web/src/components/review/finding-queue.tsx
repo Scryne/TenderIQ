@@ -58,7 +58,7 @@ export function FindingQueue({
   bulkPending,
   pending,
   emptyText,
-  unavailable = false,
+  failed = [],
   notice,
   className,
 }: {
@@ -78,8 +78,8 @@ export function FindingQueue({
   bulkPending: boolean;
   pending: boolean;
   emptyText: string;
-  /** Seçili tür yüklenemedi: "bulgu yok" demek yanlış güven verir. */
-  unavailable?: boolean;
+  /** Yüklenemeyen türler: bunlarda "0" ya da "bulgu yok" demek yanlış güven verir. */
+  failed?: readonly FindingCategory[];
   notice?: ReactNode;
   className?: string;
 }) {
@@ -100,6 +100,8 @@ export function FindingQueue({
   const inCategory = items.filter((item) => category === "all" || item.category === category);
   const hasMandatory = inCategory.some((item) => item.mandatory);
   const reset = () => onFiltersChange({ category, ...NO_FILTERS });
+  const unknown = (key: QueueCategory) => (key === "all" ? failed.length > 0 : failed.includes(key));
+  const unavailable = unknown(category);
   const count = (key: QueueCategory) =>
     key === "all" ? items.length : items.filter((item) => item.category === key).length;
 
@@ -123,7 +125,7 @@ export function FindingQueue({
             label: (
               <>
                 {key === "all" ? "Tümü" : CATEGORY_LABELS[key]}
-                <span className="opacity-75">{pending ? "" : count(key)}</span>
+                <span className="opacity-75">{pending || unknown(key) ? "" : count(key)}</span>
               </>
             ),
           }))}
