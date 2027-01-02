@@ -5,10 +5,13 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 # Taban imajın devraldığı Debian CVE'leri için güvenlik yaması (bkz. api.Dockerfile).
 # bash 5.2.15-2+b13 (2026-11) kurulumda builtins.7.gz alternatifini bağlıyor; slim imaj man sayfalarını hariç tuttuğu
 # için dosya yok ve dpkg düşüyordu (CI imaj işi 11-23). Boş yer tutucu bağlantıyı mümkün kılar.
+# libgl1, libglib2.0-0, libxcb1: docling'in rapidocr bağımlılığı opencv-python'ı çeker;
+# slim imajda bu kitaplıklar yoktur ve `import cv2` düşer.
 RUN mkdir -p /usr/share/man/man7 \
     && touch /usr/share/man/man7/bash-builtins.7.gz \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxcb1 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV UV_COMPILE_BYTECODE=1 \

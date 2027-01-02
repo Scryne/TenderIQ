@@ -390,6 +390,14 @@ jobs:
           docker build -f infra/docker/${{ matrix.image }}.Dockerfile
           --build-arg NEXT_PUBLIC_STORAGE_ORIGIN=http://127.0.0.1:9
           -t tenderiq-${{ matrix.image }}:ci .
+      - name: İşçi imajında ayrıştırma ve OCR yığını açılıyor
+        # Eksik sistem kitaplığı derlemede görünmez, ilk belgede patlar.
+        if: matrix.image == 'worker'
+        run: >-
+          docker run --rm tenderiq-worker:ci python -c
+          "import cv2, easyocr, sentence_transformers;
+          from docling.document_converter import DocumentConverter;
+          print('opencv', cv2.__version__)"
       - name: Trivy (imaj — taban imaj + çalışma zamanı CVE'leri)
         # Docker soketi bağlanır ki trivy yerel imaj deposundan okusun
         # (imaj registry'ye push edilmiyor).
