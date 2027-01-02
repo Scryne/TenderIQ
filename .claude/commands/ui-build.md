@@ -1,34 +1,10 @@
-DESIGN.md dosyasını baştan sona oku, `design/refs/` görsellerini ve README.md
-notlarını incele, `design/decisions.md`'deki geçmiş kararları oku.
+`DESIGN.md` ve `design/decisions.md` dosyalarını oku.
 
-GÖREV: $ARGUMENTS sayfasını tasarla ve kodla.
+Görev: $ARGUMENTS ekranını tasarla ve kodla.
 
-ÇALIŞMA SIRASI — bu sırayı bozma:
-
-═══ 1. PLAN (henüz kod yazma) ═══
-- Bu sayfa hangi tek soruyu 5 saniyede cevaplamalı?
-- Bilgi hiyerarşisi: 1., 2., 3. seviye ne? Neyi büyük, neyi küçük yapıyorum?
-- ASCII wireframe çiz.
-- DESIGN.md Bölüm 8'den hangi bileşen spec'lerini kullanacağım? (numara ver)
-- Kullanacağım token'ları listele.
-- SIGNATURE: bu sayfayı akılda kalıcı yapacak TEK öğe ne?
-
-═══ 2. ÖZ-ELEŞTİRİ (planı göstermeden önce, kendin) ═══
-Her kararı sor: "Bu kararı herhangi bir dashboard için de verir miydim?" Evet ise o
-karar bir DEFAULT'tur, seçim değil. Değiştir ve neyi neden değiştirdiğini yaz.
-Sonra planı göster ve ONAY BEKLE.
-
-═══ 3. KOD ═══
-- shadcn MCP ile bileşen YAPISINI al; STİLİNİ DESIGN.md'den ver.
-- Gerçekçi Türkçe veri. Lorem ipsum ve "Company A" yasak. KVKK: gerçek şartname yok.
-- 5 durumu da kodla: dolu / boş / filtre-boş / yükleniyor / hata.
-
-═══ 4. GÖRSEL DOĞRULAMA — ATLANAMAZ (§14) ═══
-`node scripts/shoot.mjs <rota> <etiket>` → PNG'leri Read ile aç ve her biri için
-"İyi olan 2 şey" / "Kötü olan EN AZ 3 şey" yaz. Bölüm 13 yasak listesini madde madde
-geç. Düzelt, tekrar çek. EN AZ 2 TUR. Konsolda 0 hata.
-
-═══ 5. KAPANIŞ ═══
-Bölüm 15 DoD listesini doldur; `design/decisions.md`'ye turun kritiğini yaz.
-
-Kırmızı çizgiler: DESIGN.md Bölüm 4 `kirmizi_cizgiler` — bağlayıcı.
+1. **Plan.** Ekran hangi tek soruyu cevaplıyor, asıl eylem ne, kanıt nerede duruyor? Kısa bir yerleşim çiz, onay bekle.
+2. **Kod.** Mevcut bileşenleri kullan (`/design/tokens`). Gerçekçi Türkçe veri yaz; gerçek şartname ve kurum adı yok.
+   Dolu, boş, süzgeçte boş, yükleniyor ve hata durumlarını yaz.
+3. **Doğrulama.** `node scripts/shoot.mjs <rota> <etiket>` ile görüntü al, aç, kusurları düzelt, yeniden çek.
+   Konsolda 0 hata, taşma yok, koyu tema ve klavye denenmiş.
+4. **Kayıt.** `design/decisions.md` başına ne karar verildiğini ve nedenini yaz.

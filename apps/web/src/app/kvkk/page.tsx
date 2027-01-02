@@ -86,7 +86,7 @@ const SECTIONS: LegalSectionData[] = [
             ],
             [
               "Faturalandırma, ödeme ve muhasebe kayıtlarının tutulması",
-              "Kanuni yükümlülük (md. 5/2-a) — VUK, TTK",
+              "Kanuni yükümlülük (md. 5/2-a): VUK, TTK",
             ],
             [
               "Hesap güvenliği, kötüye kullanım ve dolandırıcılığın engellenmesi",
@@ -184,11 +184,11 @@ const SECTIONS: LegalSectionData[] = [
             ["Hesap ve üyelik bilgileri", "Hesap kapatılana kadar; kapatmada silinir"],
             [
               "Fatura ve kullanım kayıtları",
-              "Vergi mevzuatı (VUK) gereği 10 yıl — hesabınızı kapatsanız da saklanır",
+              "Vergi mevzuatı (VUK) gereği 10 yıl; hesabınızı kapatsanız da saklanır",
             ],
             ["Denetim kayıtları", "En az 1 yıl (güvenlik ve kanıt amacıyla)"],
             ["Oturum ve tek kullanımlık bağlantı kayıtları", "Kısa ömürlü; süresi dolunca otomatik silinir"],
-            ["Yapay zekâ sağlayıcısına iletilen içerik", "Sıfır saklama — sağlayıcıda tutulmaz"],
+            ["Yapay zekâ sağlayıcısına iletilen içerik", "Sıfır saklama; sağlayıcıda tutulmaz"],
           ]}
         />
         <p>

@@ -78,3 +78,7 @@ infra/compose/docker-compose.override.yml
 
 # next dev her açılışta yeniden yazar
 apps/web/AGENTS.md
+
+# Playwright çıktısı
+test-results/
+playwright-report/

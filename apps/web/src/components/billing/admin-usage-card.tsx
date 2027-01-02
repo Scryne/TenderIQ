@@ -1,21 +1,10 @@
 "use client";
 
 /**
- * Yönetici teşhis kartı — `GET /api/v1/usage/admin` (Tur 16 backend, Tur 17 ekran).
+ * Yönetici teşhisi: üstteki harcama sayısına ne kadar güvenilebileceği.
  *
- * **Bu kartın yanıtladığı soru kullanıcınınkinden farklı:** üstteki kart "ne
- * kadarım kaldı" der, bu kart **"o sayıya ne kadar güvenebilirim"** der. İkisi
- * aynı ekranda çünkü ikincisi birincisini nitelendiriyor; ayrı bir sayfaya
- * koymak, yöneticinin harcamayı gördüğü yerde onun güvenilirliğini
- * göremediği bir kör nokta üretirdi.
- *
- * **`unpriced_calls` bu kartın asıl konusudur.** Tutarı hesaplanamamış her
- * çağrı harcama toplamına GİRMEZ; yani tavan olduğundan gevşek davranır ve
- * ekrandaki "kalan" gerçekte olduğundan büyük görünür. Sıfırdan farklıysa
- * uyarıya dönüşür — sessiz kalması, kapatılmak istenen arızanın ta kendisi.
- *
- * Erişim: uç yalnız kiracı yöneticisine açık (403). Arayüz de kartı yalnız
- * yöneticiye çizer — ama asıl kapı sunucudadır; bu yalnız gürültü azaltma.
+ * Tutarı hesaplanamayan çağrı harcamaya girmez; tavan olduğundan gevşek davranır
+ * ve kalan bütçe büyük görünür. Sıfırdan farklıysa uyarıya dönüşür.
  */
 
 import type { components } from "@tenderiq/api-client";
@@ -28,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
 import { formatCurrencyPrecise, formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,14 +36,10 @@ export function AdminUsageCard() {
       <CardHeader>
         <div className="min-w-0">
           <CardTitle as="h2">Yönetici teşhisi</CardTitle>
-          {/* Dönem burada CÜMLE içinde geçer, ızgarada bir "metrik" olarak
-              değil: tarih aralığı ölçülen bir büyüklük değildir ve mono
-              ızgarada ₺8,40 ile aynı ağırlığı alınca gerçek metrikleri
-              sulandırıyordu. */}
           <CardDescription>
             {diagnostics.data === undefined
               ? "Yukarıdaki harcama sayısına ne kadar güvenilebileceğini bu değerler söyler."
-              : `${formatDate(diagnostics.data.period_start)} – ${formatDate(diagnostics.data.period_end)} dönemi. Yukarıdaki harcama sayısına ne kadar güvenilebileceğini bu değerler söyler.`}
+              : `${formatDate(diagnostics.data.period_start)} ile ${formatDate(diagnostics.data.period_end)} arası. Yukarıdaki harcama sayısına ne kadar güvenilebileceğini bu değerler söyler.`}
           </CardDescription>
         </div>
         <Badge tone="outline">Yalnız yönetici</Badge>
@@ -61,7 +47,7 @@ export function AdminUsageCard() {
 
       <CardContent className="pt-4">
         {diagnostics.isPending && (
-          <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy>
+          <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-5" aria-busy>
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i}>
                 <Skeleton className="h-2.5 w-24" />
@@ -73,7 +59,7 @@ export function AdminUsageCard() {
 
         {diagnostics.isError && (
           <InlineError
-            message={diagnostics.error.message}
+            message={userMessage(diagnostics.error)}
             onRetry={() => void diagnostics.refetch()}
           />
         )}
@@ -82,7 +68,7 @@ export function AdminUsageCard() {
           <div className="flex flex-col gap-5">
             <AdminNotices data={diagnostics.data} />
 
-            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-5">
               <Stat term="Dönem harcaması">{formatCurrencyPrecise(diagnostics.data.spent_try)}</Stat>
               <Stat term="Ayrılan (süren işler)">
                 {formatCurrencyPrecise(diagnostics.data.reserved_try)}
@@ -109,10 +95,7 @@ export function AdminUsageCard() {
 
 type Diagnostics = components["schemas"]["AdminUsageResponse"];
 
-/**
- * Sayılar tek başına arızayı anlatmaz: "3" görüp ne anlama geldiğini bilmek
- * gerekir. Her uyarı üç şeyi söyler — ne oldu · sonucu ne · kim düzeltir.
- */
+/** Her uyarı ne olduğunu, sonucunu ve kimin düzelteceğini söyler. */
 function AdminNotices({ data }: { data: Diagnostics }) {
   const notices: ReactNode[] = [];
 
@@ -139,15 +122,12 @@ function AdminNotices({ data }: { data: Diagnostics }) {
     );
   }
 
-  // Kur eksikken bu uyarı YAZILMAZ: fiyatlandırılamayan çağrılar o durumda
-  // bağımsız bir arıza değil, kur eksikliğinin SONUCUDUR. İkisini yan yana iki
-  // kırmızı/sarı blok olarak göstermek, tek bir sebebi iki sorun gibi okutur ve
-  // yöneticiyi olmayan ikinci bir işin peşine düşürür.
+  // Kur eksikken yazılmaz: o durumda ayrı bir arıza değil, kur eksikliğinin sonucudur.
   if (data.unpriced_calls > 0 && !data.fx_rate_missing) {
     notices.push(
       <Notice key="unpriced" tone="warning">
         {formatNumber(data.unpriced_calls)} çağrının tutarı hesaplanamadı (bilinmeyen model ya
-        da eksik kur). Bu çağrılar harcama toplamına girmiyor —{" "}
+        da eksik kur). Bu çağrılar harcama toplamına girmiyor;{" "}
         <strong className="font-medium text-ink-1">tavan olduğundan gevşek davranıyor</strong>{" "}
         ve kalan bütçe gerçekte olduğundan büyük görünüyor.
       </Notice>,
@@ -158,7 +138,7 @@ function AdminNotices({ data }: { data: Diagnostics }) {
     notices.push(
       <Notice key="unverified" tone="info">
         Fiyatı sağlayıcıya karşı doğrulanmamış model kullanılıyor:{" "}
-        <span className="font-mono text-ink-1">{data.unverified_models.join(", ")}</span>. Bu
+        <span className="font-semibold">{data.unverified_models.join(", ")}</span>. Bu
         çağrılar harcamaya girer ama tutarları tahminidir.
       </Notice>,
     );
@@ -184,8 +164,8 @@ function Stat({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-overline text-ink-3">{term}</dt>
-      <dd className={cn("mt-1.5 font-mono text-base tabular-nums", STAT_TONE[tone])}>{children}</dd>
+      <dt className="text-sm text-ink-2">{term}</dt>
+      <dd className={cn("mt-0.5 text-xl font-medium", STAT_TONE[tone])}>{children}</dd>
     </div>
   );
 }

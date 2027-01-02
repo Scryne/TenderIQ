@@ -49,7 +49,7 @@ export function AccountSection() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader className="block">
           <CardTitle as="h2">Hesap</CardTitle>
@@ -57,32 +57,32 @@ export function AccountSection() {
             Güvenlik bildirimleri ve davet e-postaları bu adrese gönderilir.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4 pt-0">
+        <CardContent className="flex flex-col gap-4 pt-3">
           {me.isPending && <Skeleton className="h-9 w-72" />}
-          {me.isError && <InlineError message={me.error.message} onRetry={() => void me.refetch()} />}
+          {me.isError && <InlineError message={userMessage(me.error)} onRetry={() => void me.refetch()} />}
           {me.data !== undefined && (
             <>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Mail aria-hidden className="size-4 text-ink-3" strokeWidth={1.75} />
-                <span className="text-sm font-medium text-ink-1">{me.data.email}</span>
+                <Mail aria-hidden className="size-[18px] text-ink-2" />
+                <span className="text-lg font-medium break-all">{me.data.email}</span>
                 {me.data.email_verified ? (
                   <StatusPill tone="success" label="Doğrulandı" />
                 ) : (
                   <StatusPill tone="warning" label="Doğrulanmadı" />
                 )}
                 {me.data.full_name != null && me.data.full_name !== "" && (
-                  <span className="text-sm text-ink-3">· {me.data.full_name}</span>
+                  <span className="text-ink-2">{me.data.full_name}</span>
                 )}
               </div>
 
               {!me.data.email_verified && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-warning/30 bg-warning-weak px-4 py-3">
-                  <p className="min-w-0 flex-1 text-sm text-ink-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-weak px-4 py-3">
+                  <p className="min-w-0 flex-1 basis-64">
                     E-posta adresiniz doğrulanmadı. Parola sıfırlama ve güvenlik bildirimleri
                     doğrulanana kadar ulaşmaz.
                   </p>
-                  <Button variant="secondary" size="sm" loading={resend.isPending} onClick={() => resend.mutate()}>
-                    <BadgeCheck strokeWidth={1.75} />
+                  <Button variant="raised" size="sm" loading={resend.isPending} onClick={() => resend.mutate()}>
+                    <BadgeCheck />
                     Doğrulama bağlantısı gönder
                   </Button>
                 </div>
@@ -100,11 +100,11 @@ export function AccountSection() {
             ekranlardaki verileri belirler.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2 pt-0">
+        <CardContent className="flex flex-col gap-2 pt-4">
           {memberships.isPending && <Skeleton className="h-14 w-full" />}
           {memberships.isError && (
             <InlineError
-              message={memberships.error.message}
+              message={userMessage(memberships.error)}
               onRetry={() => void memberships.refetch()}
             />
           )}
@@ -112,20 +112,18 @@ export function AccountSection() {
             <div
               key={membership.organization_id}
               className={cn(
-                "flex flex-wrap items-center gap-3 rounded-sm border px-4 py-3",
-                membership.is_active
-                  ? "border-accent bg-surface-2"
-                  : "border-border bg-surface",
+                "flex flex-wrap items-center gap-3 rounded-md px-4 py-3",
+                membership.is_active ? "bg-brand-weak" : "bg-surface-2",
               )}
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-2">
-                <Building2 aria-hidden className="size-4 text-ink-2" strokeWidth={1.75} />
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface">
+                <Building2 aria-hidden className="size-4 text-ink-2" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink-1">
+                <p className="truncate font-semibold">
                   {membership.organization_name}
                 </p>
-                <p className="mt-0.5 truncate font-mono text-[11px] text-ink-3">
+                <p className="truncate text-sm text-ink-2">
                   {membership.organization_slug}
                 </p>
               </div>
@@ -134,7 +132,7 @@ export function AccountSection() {
                 <Badge tone="ink">Etkin</Badge>
               ) : (
                 <Button
-                  variant="secondary"
+                  variant="raised"
                   size="sm"
                   loading={switchingId === membership.organization_id}
                   disabled={switchingId !== null}
@@ -148,19 +146,16 @@ export function AccountSection() {
         </CardContent>
       </Card>
 
-      {/* §9.7 tehlikeli bölge. Bu üründe hesap silme / tüm oturumları kapatma
-          ucu YOK; var olmayan bir eylem için kart uydurmak yerine yalnız gerçek
-          eylem (oturumu kapatma) burada, danger kenarlığıyla verilir. */}
-      <Card className="border-danger/30">
+      <Card>
         <CardHeader className="block">
           <CardTitle as="h2">Oturum</CardTitle>
           <CardDescription>
             Ortak kullanılan bir bilgisayardaysanız işiniz bittiğinde oturumu kapatın.
           </CardDescription>
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent className="pt-4">
           <Button variant="danger-ghost" onClick={() => void logout()}>
-            <LogOut strokeWidth={1.75} />
+            <LogOut />
             Oturumu kapat
           </Button>
         </CardContent>

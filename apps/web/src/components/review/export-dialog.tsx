@@ -40,7 +40,13 @@ const FORMATS: { value: ExportFormat; label: string; hint: string; icon: LucideI
   },
 ];
 
-export function ExportDialog({ tenderId }: { tenderId: string }) {
+export function ExportDialog({
+  tenderId,
+  variant = "primary",
+}: {
+  tenderId: string;
+  variant?: "primary" | "raised";
+}) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("docx");
   const [includePending, setIncludePending] = useState(false);
@@ -50,7 +56,6 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
     setBusy(true);
     try {
       await downloadTenderReport(tenderId, format, includePending);
-      // Eylem sonucu geçmiş zamanla yazılır (§8.8).
       toast.success("Rapor indirildi.");
       setOpen(false);
     } catch (error) {
@@ -63,8 +68,8 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="secondary">
-          <Download strokeWidth={1.75} />
+        <Button variant={variant}>
+          <Download strokeWidth={1.9} />
           Rapor indir
         </Button>
       </DialogTrigger>
@@ -79,18 +84,18 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
 
         <DialogBody className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-overline mb-2 text-ink-3">BİÇİM</legend>
+            <legend className="text-overline mb-2 text-ink-2">Biçim</legend>
             {FORMATS.map((option) => {
               const selected = format === option.value;
               return (
                 <label
                   key={option.value}
                   className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-sm border px-3.5 py-3 transition-colors duration-[120ms]",
+                    "flex cursor-pointer items-center gap-3 rounded-[13px] border px-3.5 py-3 transition-colors duration-[120ms]",
                     // Radyo görsel olarak gizli; klavye odağı kartta görünmeli.
-                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink-1",
+                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
                     selected
-                      ? "border-accent bg-surface-2"
+                      ? "border-brand bg-brand-weak"
                       : "border-border hover:border-border-strong hover:bg-surface-2",
                   )}
                 >
@@ -115,7 +120,7 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
                     aria-hidden
                     className={cn(
                       "ml-auto size-4 shrink-0 rounded-full border",
-                      selected ? "border-accent bg-accent" : "border-border-strong",
+                      selected ? "border-brand-fill bg-brand-fill ring-[3px] ring-inset ring-brand-weak" : "border-border-strong",
                     )}
                   />
                 </label>
@@ -129,7 +134,7 @@ export function ExportDialog({ tenderId }: { tenderId: string }) {
               checked={includePending}
               onCheckedChange={(checked) => setIncludePending(checked === true)}
             />
-            Onay bekleyen bulguları da dahil et — raporda &quot;Onay bekliyor&quot; olarak
+            Onay bekleyen bulguları da dahil et; raporda &quot;Onay bekliyor&quot; olarak
             işaretlenir.
           </label>
         </DialogBody>

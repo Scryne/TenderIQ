@@ -1,8 +1,7 @@
 "use client";
 
-/** Bulgu yorumları (Sprint 3.2, temel işbirliği): liste + not ekleme. */
+/** Bulgu yorumları: liste + not ekleme. */
 
-import { MessageSquare } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -13,12 +12,12 @@ import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { userMessage } from "@/lib/errors";
@@ -60,64 +59,62 @@ export function FindingCommentsDialog({
     <Dialog open={target !== null} onOpenChange={(open) => open || onClose()}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <MessageSquare className="size-4 text-ink-3" strokeWidth={1.5} />
-            Yorumlar
-          </DialogTitle>
+          <DialogTitle>Yorumlar</DialogTitle>
           <DialogDescription className="line-clamp-2">{target?.title}</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-72">
-          <div className="flex flex-col gap-2 pr-3">
-            {comments.isPending && target !== null ? (
-              <>
-                <Skeleton className="h-14 w-full" />
-                <Skeleton className="h-14 w-full" />
-              </>
-            ) : comments.isError ? (
-              <InlineError
-                message={userMessage(comments.error)}
-                onRetry={() => void comments.refetch()}
-              />
-            ) : (comments.data?.length ?? 0) === 0 ? (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-ink-3">
-                Henüz yorum yok.
-              </p>
-            ) : (
-              comments.data?.map((comment) => (
-                <div key={comment.id} className="rounded-lg border bg-surface-2/50 px-3 py-2">
-                  <p className="whitespace-pre-wrap text-[13px] leading-5 text-ink-1">
-                    {comment.body}
-                  </p>
-                  <p className="mt-1 font-mono text-[11px] text-ink-3">
-                    {formatDateTimeMedium(comment.created_at)}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
+        <DialogBody className="flex flex-col gap-2">
+          {comments.isPending && target !== null ? (
+            <>
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </>
+          ) : comments.isError ? (
+            <InlineError
+              message={userMessage(comments.error)}
+              onRetry={() => void comments.refetch()}
+            />
+          ) : (comments.data?.length ?? 0) === 0 ? (
+            <p className="rounded-md bg-surface-2 p-4 text-ink-2">
+              Henüz yorum yok.{canWrite && " İlk notu aşağıdan ekleyin."}
+            </p>
+          ) : (
+            comments.data?.map((comment) => (
+              <div key={comment.id} className="rounded-md bg-surface-2 px-4 py-3">
+                <p className="break-words whitespace-pre-wrap">{comment.body}</p>
+                <p className="mt-1 text-sm text-ink-2">
+                  {formatDateTimeMedium(comment.created_at)}
+                </p>
+              </div>
+            ))
+          )}
+        </DialogBody>
 
         {canWrite && (
-        <div className="grid gap-2">
-          <Textarea
-            aria-label="Yeni yorum"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ekip için not düşün…"
-            rows={3}
-            maxLength={4000}
-          />
-          <div className="flex justify-end">
+          <form
+            className="flex flex-col gap-2.5 border-t border-border px-5 py-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <Textarea
+              aria-label="Yeni yorum"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Ekip için not düşün"
+              rows={3}
+              maxLength={4000}
+            />
             <Button
-              size="sm"
-              onClick={submit}
-              disabled={draft.trim() === "" || addComment.isPending}
+              type="submit"
+              className="self-end"
+              loading={addComment.isPending}
+              disabled={draft.trim() === ""}
             >
-              {addComment.isPending ? "Ekleniyor…" : "Yorum ekle"}
+              Yorum ekle
             </Button>
-          </div>
-        </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>

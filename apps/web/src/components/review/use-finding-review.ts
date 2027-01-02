@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * İnsan-döngüde inceleme veri katmanı (Sprint 3.2, §4.3).
+ * İnsan-döngüde inceleme veri katmanı.
  *
  * Onay/red/geri alma ve içerik düzeltmesi optimistic çalışır: önbellek anında
  * güncellenir, hata olursa geri alınır (rollback + toast). Beş bulgu kategorisi
@@ -108,6 +108,12 @@ export function useFindingReview(tenderId: string) {
     return [category, tenderId];
   }
 
+  /** Liste, menü ve panel sayaçları karardan sonra tazelenir. */
+  function refreshCounts() {
+    void queryClient.invalidateQueries({ queryKey: ["tenders", "overview"] });
+    void queryClient.invalidateQueries({ queryKey: ["panel"] });
+  }
+
   async function snapshot(category: FindingCategory) {
     const key = cacheKey(category);
     await queryClient.cancelQueries({ queryKey: key });
@@ -152,6 +158,10 @@ export function useFindingReview(tenderId: string) {
     },
     onSuccess: (data, { category, id }) => {
       patchCache(cacheKey(category), id, () => data);
+      void queryClient.invalidateQueries({
+        queryKey: ["finding-history", CATEGORY_TO_KIND[category], id],
+      });
+      refreshCounts();
     },
   });
 
@@ -182,29 +192,31 @@ export function useFindingReview(tenderId: string) {
     },
     onSuccess: (data, { category, id }) => {
       patchCache(cacheKey(category), id, () => data);
+      void queryClient.invalidateQueries({
+        queryKey: ["finding-history", CATEGORY_TO_KIND[category], id],
+      });
+      refreshCounts();
       toast.success("Bulgu düzeltildi.");
     },
   });
 
   const bulk = useMutation({
     mutationFn: async ({
-      category,
-      ids,
+      items,
       action,
     }: {
-      category: FindingCategory;
-      ids: string[];
+      items: { category: FindingCategory; id: string }[];
       action: "approve" | "reject";
     }) => {
       const total = { updated: 0, skipped: 0 };
-      for (let start = 0; start < ids.length; start += BULK_LIMIT) {
+      for (let start = 0; start < items.length; start += BULK_LIMIT) {
         const { data, error } = await api.POST("/api/v1/tenders/{tender_id}/findings/bulk-review", {
           params: { path: { tender_id: tenderId } },
           body: {
             action,
-            items: ids
+            items: items
               .slice(start, start + BULK_LIMIT)
-              .map((id) => ({ kind: CATEGORY_TO_KIND[category], id })),
+              .map(({ category, id }) => ({ kind: CATEGORY_TO_KIND[category], id })),
           },
         });
         if (error !== undefined) throw new Error(apiErrorMessage(error, "Toplu işlem başarısız."));
@@ -213,40 +225,42 @@ export function useFindingReview(tenderId: string) {
       }
       return total;
     },
-    onMutate: async ({ category, ids, action }) => {
-      const context = await snapshot(category);
-      const idSet = new Set(ids);
-      queryClient.setQueryData<AnyFinding[]>(
-        context.key as [FindingCategory, string],
-        (old) =>
+    onMutate: async ({ items, action }) => {
+      const ids = new Set(items.map((item) => item.id));
+      const categories = [...new Set(items.map((item) => item.category))];
+      const contexts = await Promise.all(categories.map(snapshot));
+      for (const { key } of contexts) {
+        queryClient.setQueryData<AnyFinding[]>(key, (old) =>
           old?.map((finding) => {
-            if (!idSet.has(finding.id)) return finding;
-            // Sunucu sözleşmesiyle aynı: toplu onay EDITED'ı ezmez.
+            // Sunucu sözleşmesiyle aynı: toplu onay düzeltilmiş bulguyu ezmez.
+            if (!ids.has(finding.id)) return finding;
             if (action === "approve" && finding.review.status === "edited") return finding;
-            return {
-              ...finding,
-              review: { ...finding.review, status: ACTION_STATUS[action] },
-            };
+            return { ...finding, review: { ...finding.review, status: ACTION_STATUS[action] } };
           }),
-      );
-      return context;
-    },
-    onError: (error, _variables, context) => {
-      if (context !== undefined) {
-        queryClient.setQueryData(context.key, context.previous);
-        // Geri alınan anlık görüntü, arada tamamlanan başka bir kararı ezmiş olabilir.
-        void queryClient.invalidateQueries({ queryKey: context.key });
+        );
       }
+      return contexts;
+    },
+    onError: (error, _variables, contexts) => {
+      for (const { key, previous } of contexts ?? []) queryClient.setQueryData(key, previous);
       toast.error(userMessage(error));
     },
-    onSuccess: (data, { category }) => {
+    onSuccess: (data) => {
       toast.success(
         data.skipped > 0
           ? `${data.updated} bulgu güncellendi, ${data.skipped} atlandı.`
           : `${data.updated} bulgu güncellendi.`,
       );
-      // Sunucu gerçeğiyle hizala (EDITED atlama vb. kuralların sonucu).
-      void queryClient.invalidateQueries({ queryKey: cacheKey(category) });
+    },
+    onSettled: (_data, _error, { items }) => {
+      // Bir kısmı işlenip sonraki parça düşmüş olabilir; her durumda sunucuyla hizalanır.
+      for (const category of new Set(items.map((item) => item.category))) {
+        void queryClient.invalidateQueries({ queryKey: cacheKey(category) });
+        void queryClient.invalidateQueries({
+          queryKey: ["finding-history", CATEGORY_TO_KIND[category]],
+        });
+      }
+      refreshCounts();
     },
   });
 

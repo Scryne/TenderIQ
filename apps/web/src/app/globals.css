@@ -4,78 +4,82 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * TenderIQ tasarım sistemi · Yön A "MÜREKKEP"
- * DESIGN.md v1.1 §5-6 çıktısı · gerekçe: design/decisions.md
+ * TenderIQ tasarım sistemi · "Mühür bordosu"
+ * Gerekçe ve kullanım kuralları: DESIGN.md. Kesin değerlerin kaynağı bu dosyadır.
  *
- * TEZ — Bu ürün kanıt üretir. Öyleyse ekrandaki doygun rengin tamamı bir
- * anlam taşımalı: uyarı, hata, onay ya da kaynak vurgusu. Marka rengi diye
- * ayrılmış dekoratif bir mavi yok; birincil eylem rengi mürekkebin kendisi.
- * §13.6 sinyal testi: "bu kararı herhangi bir SaaS için de verir miydim?" —
- * hayır, jenerik B2B paleti her zaman kromatik bir aksan seçer.
- *
- * KOYU TEMA aynı tezin inversiyonu: mürekkep kâğıda döner (accent #F4F4F2).
- *
- * KONTRAST — hesaplanmış, tahmin değil (§12, hedef metin 4.5:1 / UI 3:1):
- *   ink-1 #16171A / beyaz .......... 17.5:1   ✓ başlık, ana metin
- *   ink-2 #43454C / beyaz ..........  9.6:1   ✓ açıklama
- *   ink-3 #6C6E75 / beyaz ..........  5.1:1   ✓ etiket (4.9:1 canvas üstünde)
- *   border-strong #929397 / beyaz ..  3.1:1   ✓ input/kontrol kenarlığı (1.4.11)
- *   success #15803D / beyaz ........  5.0:1   ✓
- *   warning #9A6207 / beyaz ........  5.1:1   ✓
- *   danger  #B42318 / beyaz ........  6.6:1   ✓
- *   info    #175CD3 / beyaz ........  6.1:1   ✓
- *   koyu: ink-2 7,7:1 · ink-3 5,0:1 (surface-2 üstünde 4,5:1) · border-strong 3,6:1 ✓
+ * Gri zemin üstünde tek beyaz çalışma yüzeyi. Bordo yalnız üç yerde görünür:
+ * marka mührü, karar bekleyen iş ve seçili kaynak. Birincil düğme siyahtır;
+ * bordo düğme yalnız ürünün asıl eylemini (bulguyu onaylama, incelemeye geçme)
+ * taşır.
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
   color-scheme: light;
 
-  /* ── Yüzeyler · 3 seviye (§5.2) ─────────────────────────────────────── */
-  --canvas: #fafaf9; /* sayfa zemini — nötr kâğıt, krem DEĞİL (§13.1) */
-  --surface: #ffffff; /* kart, panel */
-  --surface-2: #f1f1ef; /* tablo başlığı, input zemini, segment rayı */
-  --nav-active: #f1f1ef; /* seçili gezinme öğesi — koyu temada ayrışır */
-  --overlay: #ffffff; /* modal, popover */
-  --hover: rgb(22 23 26 / 0.045); /* tek hover yıkaması — yeni yüzey açmaz */
+  /* ── Yüzeyler ────────────────────────────────────────────────────────── */
+  --canvas: #eeefee; /* kabuk zemini */
+  --surface: #ffffff; /* çalışma yüzeyi */
+  --surface-2: #f5f6f5; /* kart, girinti */
+  --surface-3: #e7e8e7; /* PDF masası, hover'lı ikincil düğme */
+  --nav-active: #ffffff;
+  --overlay: #ffffff;
+  --hover: rgb(27 23 25 / 0.045);
 
-  /* ── Kenarlıklar · 2 seviye ──────────────────────────────────────────── */
-  --border: #e4e3e0; /* hairline ayırıcı (dekoratif) */
-  --border-strong: #929397; /* kontrol kenarlığı — WCAG 1.4.11 için 3:1 */
+  /* ── Kenarlıklar ─────────────────────────────────────────────────────── */
+  --border: #e3e3e2;
+  --border-strong: #8f898c; /* kontrol kenarlığı, 3:1 */
 
-  /* ── Mürekkep · 3 ton + ters ─────────────────────────────────────────── */
-  --ink-1: #16171a;
-  --ink-2: #43454c;
-  --ink-3: #6c6e75;
+  /* ── Mürekkep ────────────────────────────────────────────────────────── */
+  --ink-1: #1b1719;
+  --ink-2: #5b5558;
+  --ink-3: #6a6467;
   --ink-on-accent: #ffffff;
 
-  /* ── Aksan = mürekkep. Tek aksan, kromatik değil. ────────────────────── */
-  --accent: #16171a;
-  --accent-hover: #303237;
+  /* ── Birincil eylem = mürekkep ───────────────────────────────────────── */
+  --accent: #1b1719;
+  --accent-hover: #3a3336;
 
-  /* ── Durum · 4 renk, sabit anlam (§5.2) ──────────────────────────────── */
-  --success: #15803d;
-  --success-weak: #e9f6ed;
-  --warning: #9a6207;
-  --warning-weak: #f8f1e3;
-  --danger: #b42318;
-  --danger-weak: #fbecea;
-  --info: #175cd3;
-  --info-weak: #eaf0fc;
+  /* ── Marka · mühür bordosu ───────────────────────────────────────────── *
+   * `brand` metin ve ikon, `brand-fill` üstüne beyaz yazılan dolgu. Koyu
+   * temada ikisi ayrışır: dolgu okunur kalır, metin açılır. */
+  --brand: #8c1c3c;
+  --brand-fill: #8c1c3c;
+  --brand-fill-hover: #741430;
+  --brand-weak: #f8eaee;
+  --brand-weak-2: #f0d6dd;
 
-  /* ── Kanıt vurgusu · ürünün tek dolgulu rengi ────────────────────────── *
-   * PDF'te kaynak alıntısının üstüne binen yıkama. Siyah metnin okunurluğunu
-   * bozmayacak tek yol düşük alfalı sıcak bir ton; fosforlu kalem kuralı. */
-  --evidence: rgb(154 98 7 / 0.18);
-  --evidence-strong: rgb(154 98 7 / 0.32);
-  --evidence-edge: #9a6207;
+  /* ── Durum ───────────────────────────────────────────────────────────── */
+  --success: #14633b;
+  --success-weak: #e5f4ea;
+  --warning: #705100;
+  --warning-weak: #fbf2d4;
+  --danger: #a83a05;
+  --danger-weak: #fdeee2;
+  --danger-fill: #b03c04;
+  --info: #35507a;
+  --info-weak: #eaeff6;
 
-  /* ── Sıralı dağılım çubukları (§8.12) · grafik kütüphanesi yok ───────── */
-  --seq-1: #16171a;
-  --seq-2: #43454c;
-  --seq-3: #6c6e75;
-  --seq-4: #929397;
+  /* ── Kâğıt · şartname sayfası her temada beyazdır ─────────────────────── */
+  --paper: #ffffff;
+  --paper-ink: #1b1719;
+  --paper-ink-2: #5b5558;
+  --paper-line: #e3e3e2;
 
-  /* ── shadcn sözleşmesi → Mürekkep eşlemesi ───────────────────────────── */
+  /* ── PDF vurguları · sayfa her temada beyazdır, değerler değişmez ────── */
+  --evidence: #f7edc4;
+  --evidence-risk: #fbd9bd;
+  --evidence-strong: #f3b3c5;
+  --evidence-edge: #8c1c3c;
+
+  /* ── Çizim dokuları ──────────────────────────────────────────────────── */
+  --hatch-1: #d9d2d4;
+  --hatch-2: #efecec;
+  --seq-1: #8c1c3c;
+  --seq-2: #b9607a;
+  --seq-3: #cfa3b0;
+  --seq-4: #ddd3d6;
+
+  /* ── shadcn sözleşmesi ───────────────────────────────────────────────── */
   --background: var(--canvas);
   --foreground: var(--ink-1);
   --card: var(--surface);
@@ -91,58 +95,64 @@
   --destructive: var(--danger);
   --destructive-foreground: #ffffff;
   --input: var(--border-strong);
-  --ring: var(--ink-1);
+  --ring: var(--brand);
   --radius: 0.625rem;
 }
 
 .dark {
   color-scheme: dark;
 
-  --canvas: #0b0b0c; /* saf siyah değil (§5.2 koyu tema kuralı) */
-  --surface: #141517;
-  --surface-2: #1d1e21;
-  --nav-active: #2a2c31; /* surface-2 sidebar zemininde yeterince ayrışmıyor */
-  --overlay: #1d1e21;
-  --hover: rgb(244 244 242 / 0.06);
+  --canvas: #110f10;
+  --surface: #1b181a;
+  --surface-2: #252123;
+  --surface-3: #312c2e;
+  --nav-active: #2a2628;
+  --overlay: #252123;
+  --hover: rgb(243 239 240 / 0.07);
 
-  --border: #26272a;
-  --border-strong: #6d6f75;
+  --border: #363133;
+  --border-strong: #81797d;
 
-  --ink-1: #f4f4f2;
-  --ink-2: #a7a9af;
-  --ink-3: #83858c; /* surface-2 üstünde 4,5:1 (önceki #7b7d84 4,44:1'de kalıyordu) */
-  --ink-on-accent: #101113;
+  --ink-1: #f3eff0;
+  --ink-2: #b9b1b4;
+  --ink-3: #a0979b;
+  --ink-on-accent: #1b1719;
 
-  /* İnversiyon: mürekkep kâğıda döner. Koyuda gölge değil yüzey derinlik verir. */
-  --accent: #f4f4f2;
+  --accent: #f3eff0;
   --accent-hover: #ffffff;
 
-  --success: #4ade80;
-  --success-weak: rgb(74 222 128 / 0.14);
-  --warning: #e3a93e;
-  --warning-weak: rgb(227 169 62 / 0.14);
-  --danger: #f97066;
-  --danger-weak: rgb(249 112 102 / 0.14);
-  --info: #7fa9f5;
-  --info-weak: rgb(127 169 245 / 0.14);
+  --brand: #ee9db3;
+  --brand-fill: #a52a4f;
+  --brand-fill-hover: #b93560;
+  --brand-weak: #3a2029;
+  --brand-weak-2: #55303c;
 
-  --evidence: rgb(227 169 62 / 0.22);
-  --evidence-strong: rgb(227 169 62 / 0.38);
-  --evidence-edge: #e3a93e;
+  --success: #7fd3a2;
+  --success-weak: #1c3527;
+  --warning: #e5c26a;
+  --warning-weak: #3a3018;
+  --danger: #f5a274;
+  --danger-weak: #422617;
+  --danger-fill: #b03c04;
+  --info: #a3bce2;
+  --info-weak: #232e40;
 
-  --seq-1: #f4f4f2;
-  --seq-2: #a7a9af;
-  --seq-3: #7b7d84;
-  --seq-4: #4e5057;
+  --hatch-1: #4a4245;
+  --hatch-2: #2d282a;
+  --seq-1: #ee9db3;
+  --seq-2: #b9607a;
+  --seq-3: #7d4455;
+  --seq-4: #4a363d;
 
-  --ring: var(--ink-1);
+  --ring: var(--brand);
 }
 
 @theme inline {
-  /* ── Renk utility'leri: bg-surface-2, text-ink-3, border-strong … ────── */
+  /* ── Renk utility'leri ──────────────────────────────────────────── */
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-nav-active: var(--nav-active);
   --color-overlay: var(--overlay);
   --color-hover: var(--hover);
@@ -154,15 +164,26 @@
   --color-ink-on-accent: var(--ink-on-accent);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-brand: var(--brand);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-fill-hover: var(--brand-fill-hover);
+  --color-brand-weak: var(--brand-weak);
+  --color-brand-weak-2: var(--brand-weak-2);
   --color-success: var(--success);
   --color-success-weak: var(--success-weak);
   --color-warning: var(--warning);
   --color-warning-weak: var(--warning-weak);
   --color-danger: var(--danger);
   --color-danger-weak: var(--danger-weak);
+  --color-danger-fill: var(--danger-fill);
   --color-info: var(--info);
   --color-info-weak: var(--info-weak);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-ink-2: var(--paper-ink-2);
+  --color-paper-line: var(--paper-line);
   --color-evidence: var(--evidence);
+  --color-evidence-risk: var(--evidence-risk);
   --color-evidence-strong: var(--evidence-strong);
   --color-evidence-edge: var(--evidence-edge);
   --color-seq-1: var(--seq-1);
@@ -188,56 +209,52 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* ── Radius · iki görünür değer (6 kontrol · 10 kart) ─────────────────── */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  /* ── Radius ───────────────────────────────────────────────────────────── */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 18px;
 
-  /* ── Gölge · 2 seviye + yalnız modal için lg (§5.5) ───────────────────── */
-  --shadow-sm:
-    0 1px 2px 0 rgb(22 23 26 / 0.04), 0 1px 3px 0 rgb(22 23 26 / 0.06);
-  --shadow-md:
-    0 4px 12px -2px rgb(22 23 26 / 0.08), 0 2px 6px -2px rgb(22 23 26 / 0.04);
-  --shadow-lg: 0 12px 32px -8px rgb(22 23 26 / 0.14);
+  /* ── Gölge ────────────────────────────────────────────────────────────── */
+  --shadow-sm: 0 1px 2px 0 rgb(27 23 25 / 0.08);
+  --shadow-md: 0 12px 30px -14px rgb(27 23 25 / 0.45), 0 0 0 1px rgb(27 23 25 / 0.05);
+  --shadow-lg: 0 26px 60px -24px rgb(27 23 25 / 0.5), 0 0 0 1px rgb(27 23 25 / 0.05);
+  --shadow-frame: 0 1px 3px rgb(27 23 25 / 0.07), 0 20px 50px -40px rgb(27 23 25 / 0.25);
 
-  /* ── Tipografi ölçeği · 7+2 adım, büyüdükçe letter-spacing negatife ──── */
-  --text-2xs: 11px;
-  --text-2xs--line-height: 14px;
-  --text-2xs--letter-spacing: 0.06em;
-  --text-xs: 12px;
-  --text-xs--line-height: 16px;
-  --text-xs--letter-spacing: 0.01em;
-  --text-sm: 13px;
+  /* ── Tipografi ölçeği ─────────────────────────────────────────────────── */
+  --text-2xs: 12px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 17px;
+  --text-sm: 13.5px;
   --text-sm--line-height: 20px;
-  --text-base: 14px;
-  --text-base--line-height: 22px;
+  --text-base: 14.5px;
+  --text-base--line-height: 21px;
   --text-lg: 16px;
-  --text-lg--line-height: 24px;
-  --text-lg--letter-spacing: -0.005em;
-  --text-xl: 20px;
-  --text-xl--line-height: 28px;
-  --text-xl--letter-spacing: -0.01em;
-  --text-2xl: 24px;
-  --text-2xl--line-height: 32px;
-  --text-2xl--letter-spacing: -0.015em;
-  --text-3xl: 30px;
-  --text-3xl--line-height: 36px;
-  --text-3xl--letter-spacing: -0.02em;
-  --text-4xl: 40px;
-  --text-4xl--line-height: 44px;
-  --text-4xl--letter-spacing: -0.025em;
-  --text-5xl: 52px;
-  --text-5xl--line-height: 54px;
-  --text-5xl--letter-spacing: -0.03em;
+  --text-lg--line-height: 23px;
+  --text-lg--letter-spacing: -0.01em;
+  --text-xl: 19px;
+  --text-xl--line-height: 25px;
+  --text-xl--letter-spacing: -0.015em;
+  --text-2xl: 25px;
+  --text-2xl--line-height: 30px;
+  --text-2xl--letter-spacing: -0.028em;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 37px;
+  --text-3xl--letter-spacing: -0.035em;
+  --text-4xl: 42px;
+  --text-4xl--line-height: 46px;
+  --text-4xl--letter-spacing: -0.035em;
+  --text-5xl: 60px;
+  --text-5xl--line-height: 62px;
+  --text-5xl--letter-spacing: -0.04em;
 
-  /* ── Aileler · layout.tsx next/font değişkenlerini bağlar ─────────────── */
-  --font-display: var(--font-instrument-sans), Segoe UI, sans-serif;
-  --font-sans: var(--font-inter-tight), Segoe UI, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  /* ── Aile · tek aile, sayılar sabit genişlikli ────────────────────────── */
+  --font-display: var(--font-hanken), Segoe UI, sans-serif;
+  --font-sans: var(--font-hanken), Segoe UI, sans-serif;
 
-  /* ── Hareket · §11.1 tablosu ──────────────────────────────────────────── */
-  --ease-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
+  /* ── Hareket ──────────────────────────────────────────────────────────── */
+  --ease-emphasis: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -255,37 +272,32 @@
     background-color: var(--canvas);
     color: var(--ink-1);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 22px;
-    /* §6.5 — sayılar sütun halinde hizalanır, güncellenirken zıplamaz */
+    font-size: 14.5px;
+    line-height: 1.45;
+    /* Sayılar sütun halinde hizalanır, güncellenirken zıplamaz */
     font-variant-numeric: tabular-nums;
-    font-feature-settings:
-      "rlig" 1,
-      "calt" 1,
-      "ss01" 1;
     text-rendering: optimizeLegibility;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
     font-weight: 600;
+    text-wrap: balance;
   }
 
-  /* §12 — outline: none yazılan her yerde alternatif zorunlu. Tek kaynak. */
+  /* outline: none yazılan her yerde alternatif zorunlu. Tek kaynak. */
   :focus-visible {
-    outline: 2px solid var(--ink-1);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
-    border-radius: 3px;
   }
 
   ::selection {
-    background: var(--evidence-strong);
+    background: var(--brand-weak-2);
     color: var(--ink-1);
   }
 
-  /* §11.4 — pazarlık konusu değil */
+  /* pazarlık konusu değil */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -299,39 +311,25 @@
 }
 
 @layer utilities {
-  /* ── Overline · bölüm başlığı, kart üstü etiket ───────────────────────── *
-   * text-transform YOK: Ek B.3 — CSS uppercase Türkçe'de "i"yi "I" yapar,
-   * "İ" olmaz. Etiket metni JSX'te elle büyük yazılır. */
+  /* Kart üstü etiket. `text-transform` yok: CSS uppercase Türkçe "i"yi bozar. */
   .text-overline {
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    user-select: none;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 550;
   }
 
-  /* ── İMZA ÖĞESİ · kaynak şeridi ───────────────────────────────────────── *
-   * Bulguyu dokümandaki kanıtına bağlayan 2px dikey mürekkep çizgisi.
-   * Yalnız kanıt bağı olan yerlerde kullanılır — navigasyonda, dekoratif
-   * amaçla ASLA. Anlamı seyrekliğinden gelir.
-   * --rail rengi çağrı yerinde semantiğe göre değiştirilir (risk → danger). */
-  .rail {
-    position: relative;
-    padding-left: 14px;
+  /* Büyük sayı: ince, sıkı, sabit genişlikli. */
+  .figure {
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 450;
+    letter-spacing: -0.04em;
+    white-space: nowrap;
   }
-  .rail::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 2px;
-    bottom: 2px;
-    width: 2px;
-    border-radius: 2px;
-    background: var(--rail, var(--ink-1));
-  }
-  .rail-tight::before {
-    top: 0;
-    bottom: 0;
+
+  /* Taralı doku = henüz karar verilmemiş, doldurulmamış kısım. */
+  .hatch {
+    background: repeating-linear-gradient(115deg, var(--hatch-1) 0 2px, var(--hatch-2) 2px 5px);
   }
 
   /* Sayısal hizalama gerektiren yerel istisnalar (tarih aralığı, ID) */
@@ -339,13 +337,7 @@
     font-variant-numeric: lining-nums tabular-nums;
   }
 
-  /* Kanıt vurgusu — PDF katmanı ve alıntı bloğu aynı dili konuşur */
-  .evidence-mark {
-    background: var(--evidence);
-    box-shadow: inset 0 -1px 0 0 var(--evidence-edge);
-  }
-
-  /* §10.3 — skeleton nabzı. Shimmer değil (2019 estetiği), opaklık. */
+  /* skeleton nabzı. Shimmer değil (2019 estetiği), opaklık. */
   @keyframes tiq-pulse {
     0%,
     100% {
@@ -359,7 +351,7 @@
     animation: tiq-pulse 1.5s ease-in-out infinite;
   }
 
-  /* §8.16 — canlı göstergesi nabzı */
+  /* canlı göstergesi nabzı */
   @keyframes tiq-live {
     0%,
     100% {
@@ -373,7 +365,7 @@
     animation: tiq-live 2s ease-in-out infinite;
   }
 
-  /* Landing girişinde tek seferlik yükseliş. Panelde YASAK (§11.3). */
+  /* Landing girişinde tek seferlik yükseliş. Uygulama içinde kullanılmaz. */
   @keyframes tiq-rise {
     from {
       opacity: 0;
@@ -386,14 +378,6 @@
   }
   .animate-rise {
     animation: tiq-rise 0.55s var(--ease-emphasis) both;
-  }
-
-  /* Kâğıt kılavuz çizgileri — hero zemini. Gradient değil, hairline ızgara. */
-  .bg-rule {
-    background-image:
-      linear-gradient(to right, var(--border) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-    background-size: 64px 64px;
   }
 
   /* Kaydırma çubuğu — kabuk rengiyle uyumlu, sistem mavisi değil */

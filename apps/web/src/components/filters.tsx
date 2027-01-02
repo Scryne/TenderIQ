@@ -13,13 +13,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-/* ═══════════════════════════════════════════════════════════════════════════
- * FİLTRE ÇİPİ SATIRI — DESIGN.md §8.10
- *
- * Kritik kural: varsayılandan farklı bir filtre AKTİF görünür (mürekkep
- * kenarlık + koyu zemin). Bu ayrım olmadan kullanıcı neyi filtrelediğini
- * unutur ve "kayıt yok" ekranını hata sanır.
- * ═══════════════════════════════════════════════════════════════════════════ */
+/* Varsayılandan farklı süzgeç dolu görünür; kullanıcı neyi süzdüğünü unutmasın. */
 
 export type FilterOption = { value: string; label: string };
 
@@ -51,7 +45,7 @@ export function FilterChip({
         size="sm"
         aria-label={label}
         className={cn(
-          "h-8 gap-1.5 rounded-sm px-2.5 text-sm [&>svg:last-child]:hidden",
+          "h-[34px] gap-1.5 rounded-full px-3.5 text-sm font-medium [&>svg:last-child]:hidden",
           active
             ? "border-accent bg-accent text-ink-on-accent"
             : "border-border-strong bg-surface text-ink-2",
@@ -61,14 +55,14 @@ export function FilterChip({
         {Icon !== undefined && (
           <Icon
             aria-hidden
-            className={cn("size-3.5 shrink-0", active ? "text-ink-on-accent" : "text-ink-3")}
+            className={cn("size-3.5 shrink-0", active ? "text-ink-on-accent" : "text-ink-2")}
             strokeWidth={1.75}
           />
         )}
         <SelectValue>{active ? (selected?.label ?? value) : label}</SelectValue>
         <ChevronDown
           aria-hidden
-          className={cn("size-3.5 shrink-0", active ? "text-ink-on-accent" : "text-ink-3")}
+          className={cn("size-3.5 shrink-0", active ? "text-ink-on-accent" : "text-ink-2")}
           strokeWidth={1.75}
         />
       </SelectTrigger>
@@ -106,7 +100,7 @@ export function ToggleChip({
       aria-pressed={pressed}
       onClick={() => onPressedChange(!pressed)}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border px-2.5 text-sm",
+        "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium",
         "transition-colors duration-[120ms] ease-out",
         pressed
           ? "border-accent bg-accent text-ink-on-accent"
@@ -121,7 +115,7 @@ export function ToggleChip({
 }
 
 /**
- * Çip satırı kabı. En az bir filtre aktifse sağda "Sıfırla" belirir (§8.10).
+ * Çip satırı kabı. En az bir filtre aktifse sağda "Sıfırla" belirir.
  * 5'ten fazla çip varsa bilgi mimarisi yanlıştır — popover'a taşınmalıdır.
  */
 export function FilterBar({
@@ -143,7 +137,7 @@ export function FilterBar({
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       {children}
       {dirty && (
-        <Button variant="ghost" size="sm" onClick={onReset} className="text-ink-3">
+        <Button variant="ghost" size="sm" onClick={onReset} className="text-ink-2">
           <X strokeWidth={1.75} />
           Sıfırla
         </Button>

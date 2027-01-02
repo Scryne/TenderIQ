@@ -6,17 +6,7 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/**
- * İki kullanım, tek primitive:
- *
- * - `variant="segment"` — DESIGN.md §8.11 segment kontrolü. AYNI veriyi farklı
- *   gösteren 2-4 seçenek. Konteyner `surface-2`, 3px iç padding, seçili öğe
- *   `surface` + `shadow-sm`.
- * - `variant="underline"` — sayfa bölümü değiştiren gerçek sekme (§9.4).
- *   Seçili öğede 2px mürekkep alt çizgi.
- *
- * İkisini aynı ekranda karıştırma; sekme ile segment farklı işlerdir.
- */
+/** `segment` süzgeç hapı, `underline` sayfa içi bölüm, `vertical` ayarlar menüsü. */
 function Tabs({
   className,
   orientation = "horizontal",
@@ -40,8 +30,8 @@ const tabsListVariants = cva("group/tabs-list inline-flex items-center", {
     variant: {
       // Dar ekranda çok seçenekli segment satırı sarmaz ve sayfayı yatay
       // kaydırmaya zorlar (375px'de ölçüldü: 489 > 375). Kaydırma kontrolün
-      // KENDİ içinde kalır; sayfa gövdesi asla yatay kaymaz (§7.4, §15).
-      segment: "h-8 max-w-full gap-0 overflow-x-auto rounded-md bg-surface-2 p-[3px] scroll-slim",
+      // KENDİ içinde kalır; sayfa gövdesi asla yatay kaymaz.
+      segment: "max-w-full gap-1 overflow-x-auto [scrollbar-width:none]",
       underline: "h-9 max-w-full gap-4 overflow-x-auto border-b border-border scroll-slim",
       vertical: "h-fit w-full flex-col items-stretch gap-0.5",
     },
@@ -64,29 +54,23 @@ function TabsList({
   );
 }
 
-/**
- * Tetikleyici sınıfları — `SegmentedControl` de bunu kullanır.
- *
- * Ayrı bir bileşen aynı sınıfları KOPYALASA görünüm zamanla sessizce ayrışırdı;
- * segment kontrolünün sekmeyle birebir aynı görünmesi bir tasarım gereğidir
- * (DESIGN.md §8.11). Bu yüzden tek kaynak.
- */
+/** `SegmentedControl` de bunu kullanır; iki kontrolün görünümü tek yerden gelir. */
 const tabsTriggerClassName = cn(
   "relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap",
   "text-sm font-medium text-ink-2 transition-colors duration-[120ms] ease-out",
   "disabled:pointer-events-none disabled:opacity-50",
   "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   // segment
-  "group-data-[variant=segment]/tabs-list:h-full group-data-[variant=segment]/tabs-list:rounded-sm group-data-[variant=segment]/tabs-list:px-3",
-  "group-data-[variant=segment]/tabs-list:data-[state=active]:bg-surface group-data-[variant=segment]/tabs-list:data-[state=active]:text-ink-1 group-data-[variant=segment]/tabs-list:data-[state=active]:shadow-sm",
-  // underline — 2px mürekkep ray, alt kenarın üstünde
+  "group-data-[variant=segment]/tabs-list:h-[34px] group-data-[variant=segment]/tabs-list:rounded-full group-data-[variant=segment]/tabs-list:px-3.5 group-data-[variant=segment]/tabs-list:hover:bg-hover",
+  "group-data-[variant=segment]/tabs-list:data-[state=active]:bg-accent group-data-[variant=segment]/tabs-list:data-[state=active]:text-ink-on-accent",
+  // underline
   "group-data-[variant=underline]/tabs-list:h-full group-data-[variant=underline]/tabs-list:px-0.5",
-  "group-data-[variant=underline]/tabs-list:after:absolute group-data-[variant=underline]/tabs-list:after:inset-x-0 group-data-[variant=underline]/tabs-list:after:-bottom-px group-data-[variant=underline]/tabs-list:after:h-0.5 group-data-[variant=underline]/tabs-list:after:rounded-full group-data-[variant=underline]/tabs-list:after:bg-accent group-data-[variant=underline]/tabs-list:after:opacity-0",
+  "group-data-[variant=underline]/tabs-list:after:absolute group-data-[variant=underline]/tabs-list:after:inset-x-0 group-data-[variant=underline]/tabs-list:after:-bottom-px group-data-[variant=underline]/tabs-list:after:h-0.5 group-data-[variant=underline]/tabs-list:after:rounded-full group-data-[variant=underline]/tabs-list:after:bg-brand-fill group-data-[variant=underline]/tabs-list:after:opacity-0",
   "group-data-[variant=underline]/tabs-list:data-[state=active]:text-ink-1 group-data-[variant=underline]/tabs-list:data-[state=active]:after:opacity-100",
-  // vertical (ayarlar sol sekmesi §9.7)
-  "group-data-[variant=vertical]/tabs-list:h-9 group-data-[variant=vertical]/tabs-list:justify-start group-data-[variant=vertical]/tabs-list:rounded-sm group-data-[variant=vertical]/tabs-list:px-2.5",
+  // vertical
+  "group-data-[variant=vertical]/tabs-list:h-10 group-data-[variant=vertical]/tabs-list:justify-start group-data-[variant=vertical]/tabs-list:rounded-md group-data-[variant=vertical]/tabs-list:px-2.5",
   "group-data-[variant=vertical]/tabs-list:data-[state=active]:bg-surface-2 group-data-[variant=vertical]/tabs-list:data-[state=active]:text-ink-1",
-  "hover:text-ink-1",
+  "data-[state=inactive]:hover:text-ink-1",
 );
 
 function TabsTrigger({

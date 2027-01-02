@@ -5,24 +5,26 @@ import {
   Building2,
   Check,
   ChevronsUpDown,
-  ClipboardCheck,
-  CreditCard,
-  FileStack,
+  CircleGauge,
+  FolderOpen,
   LayoutDashboard,
   LogOut,
-  Menu,
+  Medal,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { BrandMark } from "@/components/brand";
+import { SegmentBar } from "@/components/metric";
+import { SkipLink } from "@/components/skip-link";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,48 +34,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
+import { formatNumber } from "@/lib/format";
+import { useTenderOverviews } from "@/lib/overview";
 import { useMe, useSessionActions } from "@/lib/session";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { cn } from "@/lib/utils";
 
-/* ═══════════════════════════════════════════════════════════════════════════
- * UYGULAMA KABUĞU — DESIGN.md §7.1-7.2 · §8.9
- *
- * Sidebar 264px (daraltılmış 64px) · üst çubuk 56px · içerik maks 1440px.
- * Çok kiracılı üründe kenar çubuğunun en üstünde çalışma alanı seçici bulunur
- * (§8.9) — kullanıcı hangi organizasyonda olduğunu her an görmelidir.
- *
- * Aktif nav öğesi: `surface-2` zemin + `ink-1` metin + 500 ağırlık.
- * Sol aksan çubuğu KULLANILMAZ — §7.2 ikisini birden yasaklar, ayrıca 2px
- * şerit bu üründe kanıt bağının imzasıdır (bkz. components/evidence.tsx) ve
- * navigasyonda kullanılırsa anlamı ucuzlar.
- * ═══════════════════════════════════════════════════════════════════════════ */
+/**
+ * Uygulama kabuğu: gri zeminde menü, yanında kendi içinde kayan beyaz çalışma
+ * yüzeyi. 1024px altında menü alta iner, sayfa bütün olarak kayar.
+ */
 
-type NavItem = { href: string; label: string; icon: LucideIcon };
-type NavSection = { label: string | null; items: NavItem[] };
+type NavItem = { href: string; label: string; short: string; icon: LucideIcon };
 
-const NAV_SECTIONS: NavSection[] = [
-  {
-    label: null,
-    items: [
-      { href: "/panel", label: "Panel", icon: LayoutDashboard },
-      { href: "/tenders", label: "İhalelerim", icon: FileStack },
-    ],
-  },
-  {
-    label: "ANALİZ",
-    items: [{ href: "/capability", label: "Yetkinlik profili", icon: ClipboardCheck }],
-  },
-  {
-    label: "HESAP",
-    items: [
-      { href: "/usage", label: "Kullanım ve abonelik", icon: CreditCard },
-      { href: "/settings", label: "Ayarlar", icon: Settings },
-    ],
-  },
+const NAV: NavItem[] = [
+  { href: "/panel", label: "Panel", short: "Panel", icon: LayoutDashboard },
+  { href: "/tenders", label: "İhalelerim", short: "İhaleler", icon: FolderOpen },
+  { href: "/capability", label: "Yetkinlik profili", short: "Yetkinlik", icon: Medal },
+  { href: "/usage", label: "Kullanım ve abonelik", short: "Kullanım", icon: CircleGauge },
+  { href: "/settings", label: "Ayarlar", short: "Ayarlar", icon: SlidersHorizontal },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -82,42 +63,14 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: "İzleyici",
 };
 
-export type ShellUser = {
-  name: string;
-  email: string;
-  role: string;
+export type ShellUser = { name: string; email: string; role: string };
+export type ShellOrg = { id: string; name: string; isActive: boolean };
+export type ShellQuota = {
+  planName: string;
+  items: { label: string; used: number; limit: number | null }[];
 };
 
-export type ShellOrg = {
-  id: string;
-  name: string;
-  planName?: string | null;
-  isActive: boolean;
-};
-
-/* ───────────────────────────── Breadcrumb ───────────────────────────────── */
-
-type Crumb = { label: string; href?: string };
-
-export function breadcrumbFor(pathname: string): Crumb[] {
-  if (pathname.startsWith("/tenders")) {
-    const parts = pathname.split("/").filter(Boolean);
-    const crumbs: Crumb[] = [{ label: "İhalelerim", href: "/tenders" }];
-    if (parts.length >= 2) {
-      crumbs.push({ label: "İhale detayı", href: `/tenders/${parts[1]}` });
-    }
-    if (parts[2] === "review") crumbs.push({ label: "İnceleme" });
-    return crumbs;
-  }
-  if (pathname.startsWith("/panel")) return [{ label: "Panel" }];
-  if (pathname.startsWith("/capability")) return [{ label: "Yetkinlik profili" }];
-  if (pathname.startsWith("/usage")) return [{ label: "Kullanım ve abonelik" }];
-  if (pathname.startsWith("/settings")) return [{ label: "Ayarlar" }];
-  return [];
-}
-
-function initialsOf(name: string, email: string): string {
-  const source = name.trim() !== "" ? name : email;
+function initialsOf(source: string): string {
   return source
     .split(/[\s@._-]+/)
     .filter(Boolean)
@@ -126,89 +79,70 @@ function initialsOf(name: string, email: string): string {
     .join("");
 }
 
-/* ────────────────────── Çalışma alanı seçici (§8.9) ─────────────────────── */
+const ROW =
+  "flex w-full items-center gap-2.5 rounded-md text-left transition-colors duration-150 disabled:opacity-60";
+
+/* ───────────────────────── Çalışma alanı seçici ─────────────────────────── */
 
 function WorkspaceSwitcher({
   orgs,
+  role,
   collapsed,
   onSwitch,
 }: {
   orgs: ShellOrg[];
+  role: string | undefined;
   collapsed: boolean;
   onSwitch: (id: string) => void;
 }) {
   const active = orgs.find((org) => org.isActive) ?? orgs[0];
-
-  const mark = (
-    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-ink-on-accent">
-      {/* Marka işareti: iki paralel çizgi + nokta — "kaynağa bağlı satır".
-          Ürünün imza motifinin en küçük hali. */}
-      <svg viewBox="0 0 20 20" className="size-4" aria-hidden fill="none">
-        <path d="M3 4.5h14M3 10h10M3 15.5h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="16.5" cy="15.5" r="1.75" fill="currentColor" />
-      </svg>
-    </span>
-  );
-
-  if (collapsed) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Link href="/panel" className="mx-auto block w-fit p-2" aria-label="TenderIQ — panele git">
-            {mark}
-          </Link>
-        </TooltipTrigger>
-        <TooltipContent side="right">{active?.name ?? "TenderIQ"}</TooltipContent>
-      </Tooltip>
-    );
-  }
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex h-12 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors duration-[120ms] hover:bg-surface-2"
+          disabled={active === undefined}
+          className={cn(
+            ROW,
+            "min-w-0 bg-nav-active p-2 shadow-sm hover:bg-surface-2 dark:hover:bg-surface-3",
+            collapsed && "justify-center",
+          )}
         >
-          {mark}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-ink-1">
-              {active?.name ?? "TenderIQ"}
+          <span
+            aria-hidden
+            className="grid size-8 shrink-0 place-items-center rounded-sm bg-accent text-sm font-semibold text-ink-on-accent"
+          >
+            {active === undefined ? "" : initialsOf(active.name)}
+          </span>
+          <span className={cn("min-w-0 flex-1", collapsed && "sr-only")}>
+            <span className="block truncate leading-tight font-semibold text-ink-1">
+              {active?.name ?? "…"}
             </span>
-            <span className="block truncate text-xs text-ink-3">
-              {active?.planName ?? "TenderIQ"}
+            <span className="block truncate text-sm leading-tight text-ink-2">
+              {role === undefined ? "" : (ROLE_LABELS[role] ?? role)}
             </span>
           </span>
-          {/* Çift ok = "değiştirilebilir" sinyali; tek chevron değil (§8.9). */}
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
+          <span className="sr-only">çalışma alanını değiştir</span>
+          {!collapsed && <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-ink-2" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuLabel className="text-overline text-ink-3">
-          ÇALIŞMA ALANLARI
-        </DropdownMenuLabel>
+        <DropdownMenuLabel>Çalışma alanları</DropdownMenuLabel>
         {orgs.map((org) => (
           <DropdownMenuItem
             key={org.id}
             disabled={org.isActive}
             onSelect={() => onSwitch(org.id)}
-            className="gap-2"
+            className="data-[disabled]:opacity-100"
           >
-            <Check
-              aria-hidden
-              className={cn("size-4", org.isActive ? "text-ink-1" : "opacity-0")}
-              strokeWidth={2.5}
-            />
             <span className="min-w-0 flex-1 truncate">{org.name}</span>
-            {org.planName != null && (
-              <span className="shrink-0 text-xs text-ink-3">{org.planName}</span>
-            )}
+            {org.isActive && <Check aria-label="Etkin" className="text-brand" />}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/settings">
-            <Building2 strokeWidth={1.75} />
+            <Building2 />
             Çalışma alanı ayarları
           </Link>
         </DropdownMenuItem>
@@ -217,144 +151,198 @@ function WorkspaceSwitcher({
   );
 }
 
-/* ──────────────────────────── Gezinme (§7.2) ────────────────────────────── */
+/* ─────────────────────────────── Gezinme ────────────────────────────────── */
+
+function isActive(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function SidebarNav({
   pathname,
   collapsed,
-  onNavigate,
+  pending,
 }: {
   pathname: string;
   collapsed: boolean;
-  onNavigate?: () => void;
+  pending: number;
 }) {
   return (
-    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-1">
-      {NAV_SECTIONS.map((section) => (
-        <div key={section.label ?? "main"} className="flex flex-col gap-0.5">
-          {section.label !== null && !collapsed && (
-            <div className="text-overline px-2.5 pb-1.5 text-ink-3">{section.label}</div>
-          )}
-          {section.label !== null && collapsed && (
-            <div aria-hidden className="mx-2 mb-1.5 h-px bg-border" />
-          )}
-          {section.items.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const link = (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-md text-sm transition-colors duration-[120ms] ease-out",
-                  collapsed ? "justify-center px-0" : "px-2.5",
-                  active
-                    ? "bg-nav-active font-medium text-ink-1"
-                    : "font-normal text-ink-2 hover:bg-hover",
-                )}
-              >
-                <item.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-
-            return collapsed ? (
-              <Tooltip key={item.href}>
-                <TooltipTrigger asChild>{link}</TooltipTrigger>
-                <TooltipContent side="right">{item.label}</TooltipContent>
-              </Tooltip>
-            ) : (
-              link
-            );
-          })}
-        </div>
-      ))}
+    <nav aria-label="Sayfalar" className="flex flex-col gap-0.5">
+      {NAV.map((item) => {
+        const active = isActive(pathname, item.href);
+        const link = (
+          <Link
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex h-[39px] items-center gap-2.5 rounded-md transition-colors duration-150",
+              collapsed ? "justify-center" : "px-[11px]",
+              active
+                ? "bg-nav-active font-semibold text-ink-1 shadow-sm"
+                : "font-medium text-ink-2 hover:bg-hover hover:text-ink-1",
+            )}
+          >
+            <item.icon
+              aria-hidden
+              className={cn("size-[18px] shrink-0", active && "text-brand")}
+              strokeWidth={1.8}
+            />
+            <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
+            {item.href === "/tenders" && pending > 0 && !collapsed && (
+              <span className="ml-auto text-sm font-semibold text-brand">
+                {formatNumber(pending)}
+                <span className="sr-only"> bulgu karar bekliyor</span>
+              </span>
+            )}
+          </Link>
+        );
+        return collapsed ? (
+          <Tooltip key={item.href}>
+            <TooltipTrigger asChild>{link}</TooltipTrigger>
+            <TooltipContent side="right">{item.label}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <div key={item.href}>{link}</div>
+        );
+      })}
     </nav>
   );
 }
 
-/* ────────────────────────── Kullanıcı kartı ─────────────────────────────── */
-
-function UserCard({
-  user,
-  collapsed,
-  onLogout,
-}: {
-  user: ShellUser | null;
-  collapsed: boolean;
-  onLogout: () => void;
-}) {
-  const initials = user === null ? "" : initialsOf(user.name, user.email);
-
+function BottomNav({ pathname }: { pathname: string }) {
   return (
-    <div className={cn("border-t border-border p-3", collapsed && "px-2")}>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            disabled={user === null}
-            // `aria-label` YOK (bilinçli). Buton görünür metin taşıyor
-            // (kullanıcı adı + rol); sabit bir `aria-label` erişilebilir adı
-            // "Hesap menüsü"ne indirir ve görünen metni ADIN DIŞINDA bırakır.
-            // Bu WCAG 2.5.3 "Label in Name" ihlalidir: sesli komutla "Deniz"
-            // diyen kullanıcı butonu çalıştıramaz (Lighthouse
-            // `label-content-name-mismatch` — 2026-07-30'da tüm kimlikli
-            // sayfalarda ölçüldü). Amaç bilgisi aşağıdaki gizli metinle
-            // veriliyor, böylece ad görünen metni KAPSAR.
+    <nav
+      aria-label="Alt menü"
+      className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 flex rounded-xl bg-overlay p-1.5 shadow-lg lg:hidden"
+    >
+      {NAV.map((item) => {
+        const active = isActive(pathname, item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-md py-1.5 text-left transition-colors duration-[120ms] hover:bg-surface-2 disabled:opacity-60",
-              collapsed ? "justify-center px-0" : "px-2",
+              "flex h-[50px] min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-md text-2xs font-semibold",
+              active ? "bg-brand-weak text-brand" : "text-ink-2",
             )}
           >
-            <Avatar className="size-8">
-              <AvatarFallback className="text-xs font-semibold">
-                {initials === "" ? "—" : initials}
-              </AvatarFallback>
-            </Avatar>
-            {!collapsed && (
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-ink-1">
-                  {user?.name ?? "…"}
-                </span>
-                <span className="block truncate text-xs text-ink-3">
-                  {user === null ? "" : (ROLE_LABELS[user.role] ?? user.role)}
-                </span>
-              </span>
-            )}
-            {/* Daraltılmışken görünen tek şey baş harfler; butonun ne yaptığı
-                yalnız ekran okuyucuya bu metinle söylenir. Görünür metin adın
-                İÇİNDE kaldığı için 2.5.3 korunur. */}
-            <span className="sr-only">hesap menüsü</span>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top" className="w-60">
-          <DropdownMenuLabel className="truncate font-normal text-ink-3">
-            {user?.email}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link href="/settings">
-              <Settings strokeWidth={1.75} />
-              Hesap ayarları
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onLogout}>
-            <LogOut strokeWidth={1.75} />
-            Oturumu kapat
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+            <item.icon aria-hidden className="size-[18px]" strokeWidth={1.8} />
+            {item.short}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
-/* ──────────────────────── Sunum kabuğu (veri yok) ───────────────────────── */
+/* ────────────────────────────── Kota ve hesap ───────────────────────────── */
+
+function QuotaCard({ quota }: { quota: ShellQuota }) {
+  return (
+    <section
+      aria-label="Plan kullanımı"
+      className="rounded-[14px] bg-nav-active px-3.5 py-3 shadow-sm [@media(max-height:620px)]:hidden"
+    >
+      <p className="font-semibold">{quota.planName} plan</p>
+      {quota.items.map((item) => (
+        <div key={item.label} className="mt-2">
+          <p className="flex justify-between gap-2 text-sm text-ink-2">
+            <span>{item.label}</span>
+            <span>
+              {formatNumber(item.used)} /{" "}
+              {item.limit === null ? "sınırsız" : formatNumber(item.limit)}
+            </span>
+          </p>
+          {item.limit !== null && (
+            <SegmentBar value={item.used} max={item.limit} segments={18} className="mt-1.5 h-2" />
+          )}
+        </div>
+      ))}
+      <Link
+        href="/usage"
+        className="mt-2.5 inline-block text-sm font-semibold text-brand hover:underline"
+      >
+        Planı yönet
+      </Link>
+    </section>
+  );
+}
+
+function UserMenu({
+  user,
+  compact,
+  onLogout,
+}: {
+  user: ShellUser | null;
+  compact: boolean;
+  onLogout: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={user === null}
+          className={cn(ROW, "min-w-0 p-1.5 hover:bg-hover", compact && "w-auto justify-center")}
+        >
+          <span
+            aria-hidden
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-weak-2 text-xs font-bold text-brand"
+          >
+            {user === null ? "" : initialsOf(user.name)}
+          </span>
+          <span className={cn("min-w-0 flex-1", compact && "sr-only")}>
+            <span className="block truncate leading-tight font-semibold">{user?.name ?? "…"}</span>
+            <span className="block truncate text-sm leading-tight text-ink-2">{user?.email}</span>
+          </span>
+          {/* Görünür metin erişilebilir adın içinde kalır (WCAG 2.5.3); `aria-label` yazılmaz. */}
+          <span className="sr-only">hesap menüsü</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={compact ? "end" : "start"} className="w-60">
+        <DropdownMenuLabel className="truncate font-normal text-ink-2">
+          {user?.email}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/settings">
+            <Settings />
+            Hesap ayarları
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onLogout}>
+          <LogOut />
+          Oturumu kapat
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function SearchLink() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" asChild aria-label="İhalelerde ara">
+          <Link href="/tenders?ara">
+            <Search strokeWidth={1.9} />
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>İhalelerde ara</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/* ───────────────────────── Sunum kabuğu (veri yok) ──────────────────────── */
 
 export function ShellFrame({
   pathname,
   user,
   orgs,
+  quota,
+  pendingDecisions = 0,
   onSwitchOrg,
   onLogout,
   children,
@@ -362,134 +350,95 @@ export function ShellFrame({
   pathname: string;
   user: ShellUser | null;
   orgs: ShellOrg[];
+  quota?: ShellQuota;
+  pendingDecisions?: number;
   onSwitchOrg: (id: string) => void;
   onLogout: () => void;
   children: ReactNode;
 }) {
-  // Daraltma tercihi oturumlar arasında korunur (bkz. `useSidebarCollapsed`:
-  // ilk boya genişletilmiş, hydration'dan sonra kayıtlı tercih uygulanır).
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const crumbs = breadcrumbFor(pathname);
+  // İnceleme masası yüzeyi kenardan kenara kullanır ve sütunları ayrı ayrı kayar.
+  const fullBleed = pathname.endsWith("/review");
 
-  const sidebarBody = (mobile: boolean) => {
-    const isCollapsed = mobile ? false : collapsed;
-    return (
-      <div className="flex h-full flex-col">
-        <div className={cn("flex items-center gap-1 p-3", isCollapsed && "flex-col px-2")}>
-          <div className="min-w-0 flex-1">
-            <WorkspaceSwitcher
-              orgs={orgs}
-              collapsed={isCollapsed}
-              onSwitch={onSwitchOrg}
-            />
-          </div>
-          {!mobile && (
+  return (
+    <div className="min-h-dvh bg-canvas p-2 pb-[calc(84px+env(safe-area-inset-bottom))] lg:flex lg:h-dvh lg:gap-2.5 lg:p-2.5">
+      <SkipLink />
+
+      <aside
+        aria-label="Kenar çubuğu"
+        className={cn(
+          "hidden shrink-0 flex-col px-1 py-1.5 lg:flex",
+          collapsed ? "w-[60px]" : "w-[236px]",
+        )}
+      >
+        <div className={cn("mb-3.5 flex items-center", collapsed ? "flex-col gap-1.5" : "pl-2")}>
+          <Link
+            href="/panel"
+            aria-label="TenderIQ, panele git"
+            className="flex min-w-0 items-center gap-2.5 rounded-md text-[17px] font-bold tracking-[-0.02em]"
+          >
+            <BrandMark />
+            {!collapsed && "TenderIQ"}
+          </Link>
+          <div className={cn("flex items-center", collapsed ? "flex-col" : "ml-auto")}>
+            <SearchLink />
             <Button
               variant="ghost"
               size="icon-sm"
-              className="shrink-0"
-              aria-label={isCollapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
+              aria-label={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
               onClick={toggleCollapsed}
             >
-              {isCollapsed ? (
-                <PanelLeftOpen strokeWidth={1.75} />
-              ) : (
-                <PanelLeftClose strokeWidth={1.75} />
-              )}
+              {collapsed ? <PanelLeftOpen strokeWidth={1.9} /> : <PanelLeftClose strokeWidth={1.9} />}
             </Button>
-          )}
+          </div>
         </div>
-        <SidebarNav
-          pathname={pathname}
-          collapsed={isCollapsed}
-          onNavigate={mobile ? () => setDrawerOpen(false) : undefined}
-        />
-        <UserCard user={user} collapsed={isCollapsed} onLogout={onLogout} />
-      </div>
-    );
-  };
-
-  return (
-    <div className="min-h-screen bg-canvas">
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden border-r border-border bg-surface transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-16" : "w-[264px]",
-        )}
-      >
-        {sidebarBody(false)}
-      </aside>
-
-      <div
-        className={cn(
-          "flex min-w-0 flex-col transition-[padding] duration-200 ease-out",
-          collapsed ? "lg:pl-16" : "lg:pl-[264px]",
-        )}
-      >
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-canvas/90 px-4 backdrop-blur-sm lg:px-8">
-          <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Menüyü aç">
-                <Menu strokeWidth={1.75} />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-[264px] p-0">
-              <SheetTitle className="sr-only">Gezinme</SheetTitle>
-              {sidebarBody(true)}
-            </SheetContent>
-          </Sheet>
-
-          {/* §9.1 — breadcrumb yalnız 2+ seviye derinlikte anlamlı; tek
-              seviyede sayfa başlığını tekrarlamaktan başka iş yapmaz. */}
-          <nav aria-label="Konum" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-            {(crumbs.length > 1 ? crumbs : []).map((crumb, index) => {
-              const last = index === crumbs.length - 1;
-              return (
-                <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1.5">
-                  {index > 0 && (
-                    <span aria-hidden className="text-border-strong">
-                      /
-                    </span>
-                  )}
-                  {crumb.href !== undefined && !last ? (
-                    <Link
-                      href={crumb.href}
-                      className="truncate text-ink-3 transition-colors duration-[120ms] hover:text-ink-1"
-                    >
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span
-                      aria-current={last ? "page" : undefined}
-                      className={cn("truncate", last ? "font-medium text-ink-1" : "text-ink-3")}
-                    >
-                      {crumb.label}
-                    </span>
-                  )}
-                </span>
-              );
-            })}
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" asChild aria-label="İhalelerde ara">
-                  <Link href="/tenders">
-                    <Search strokeWidth={1.75} />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>İhalelerde ara</TooltipContent>
-            </Tooltip>
+        <div className="mb-4">
+          <WorkspaceSwitcher
+            orgs={orgs}
+            role={user?.role}
+            collapsed={collapsed}
+            onSwitch={onSwitchOrg}
+          />
+        </div>
+        <SidebarNav pathname={pathname} collapsed={collapsed} pending={pendingDecisions} />
+        <div className="mt-auto flex min-h-0 flex-col gap-2 pt-4">
+          {quota !== undefined && !collapsed && <QuotaCard quota={quota} />}
+          <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
+            <UserMenu user={user} compact={collapsed} onLogout={onLogout} />
             <ThemeToggle />
           </div>
-        </header>
+        </div>
+      </aside>
 
-        {/* İçerik 1440px'de sabitlenir ve geniş ekranda ortalanır (§7.4). */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 lg:px-8">{children}</main>
-      </div>
+      <header className="mb-2 flex items-center gap-1.5 lg:hidden">
+        <div className="min-w-0 flex-1">
+          <WorkspaceSwitcher
+            orgs={orgs}
+            role={user?.role}
+            collapsed={false}
+            onSwitch={onSwitchOrg}
+          />
+        </div>
+        <SearchLink />
+        <ThemeToggle />
+        <UserMenu user={user} compact onLogout={onLogout} />
+      </header>
+
+      <main
+        id="icerik"
+        key={pathname}
+        tabIndex={-1}
+        className={cn(
+          "min-w-0 flex-1 rounded-xl bg-surface shadow-frame outline-none lg:min-h-0",
+          fullBleed
+            ? "flex flex-col overflow-clip"
+            : "px-4 pt-4 pb-6 lg:overflow-y-auto lg:px-[22px] lg:pb-7 lg:scroll-slim",
+        )}
+      >
+        {children}
+      </main>
+
+      <BottomNav pathname={pathname} />
     </div>
   );
 }
@@ -509,27 +458,48 @@ export function AppShell({ children }: { children: ReactNode }) {
       return data;
     },
   });
-
-  const user: ShellUser | null =
-    me.data === undefined
-      ? null
-      : {
-          name: me.data.full_name ?? me.data.email,
-          email: me.data.email,
-          role: me.data.role,
-        };
-
-  const orgs: ShellOrg[] = (memberships.data ?? []).map((org) => ({
-    id: org.organization_id,
-    name: org.organization_name,
-    isActive: org.is_active,
-  }));
+  const usage = useQuery({
+    queryKey: ["usage"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/usage");
+      if (error !== undefined) throw new Error("Kullanım bilgisi alınamadı.");
+      return data;
+    },
+  });
+  const overviews = useTenderOverviews();
 
   return (
     <ShellFrame
       pathname={pathname}
-      user={user}
-      orgs={orgs}
+      user={
+        me.data === undefined
+          ? null
+          : {
+              name: me.data.full_name ?? me.data.email,
+              email: me.data.email,
+              role: me.data.role,
+            }
+      }
+      orgs={(memberships.data ?? []).map((org) => ({
+        id: org.organization_id,
+        name: org.organization_name,
+        isActive: org.is_active,
+      }))}
+      quota={
+        usage.data === undefined
+          ? undefined
+          : {
+              planName: usage.data.plan_name,
+              items: [
+                { label: "Doküman", used: usage.data.documents.used, limit: usage.data.documents.limit },
+                { label: "Sayfa", used: usage.data.pages.used, limit: usage.data.pages.limit },
+              ],
+            }
+      }
+      pendingDecisions={(overviews.data ?? []).reduce(
+        (sum, item) => sum + item.finding_count - item.decided_count,
+        0,
+      )}
       onSwitchOrg={(id) => void switchOrg(id)}
       onLogout={() => void logout()}
     >

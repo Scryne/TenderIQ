@@ -3,11 +3,8 @@
 // Kök layout dahil her şeyin çöktüğü durumda gösterilen son çare hata sayfası.
 // Render hatası Sentry'ye raporlanır (DSN yoksa captureException no-op'tur).
 //
-// Burada token utility'lerine ya da bileşenlere GÜVENİLEMEZ: bu sayfa kök
-// layout çöktüğünde de çalışmak zorundadır, dolayısıyla globals.css'in
-// yüklendiği varsayılamaz. Tek istisna olarak satır içi stil kullanılır ve
-// renkler DESIGN.md §5.2 token değerleriyle birebir aynı tutulur (§15 ham hex
-// yasağının bilinçli, gerekçelendirilmiş tek muafiyeti).
+// Kök layout çöktüğünde de çalışmalı: globals.css yüklenmemiş olabilir. Bu yüzden
+// stil satır içidir ve renkler globals.css'teki açık tema değerleridir.
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 
@@ -31,8 +28,8 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#fafaf9",
-          color: "#16171a",
+          background: "#eeefee",
+          color: "#1b1719",
           fontFamily: '"Segoe UI", system-ui, sans-serif',
           padding: "24px",
         }}
@@ -41,7 +38,7 @@ export default function GlobalError({
           <h1 style={{ margin: 0, fontSize: "20px", fontWeight: 600, letterSpacing: "-0.01em" }}>
             Beklenmeyen bir hata oluştu
           </h1>
-          <p style={{ margin: "10px 0 0", fontSize: "14px", lineHeight: "22px", color: "#43454c" }}>
+          <p style={{ margin: "10px 0 0", fontSize: "14px", lineHeight: "22px", color: "#5b5558" }}>
             Hata kaydedildi. Sayfayı yeniden yüklemeyi deneyin; sorun sürerse birkaç dakika sonra
             yeniden girin.
           </p>
@@ -50,14 +47,14 @@ export default function GlobalError({
             onClick={reset}
             style={{
               marginTop: "20px",
-              height: "36px",
-              padding: "0 14px",
+              height: "38px",
+              padding: "0 16px",
               fontSize: "14px",
-              fontWeight: 500,
+              fontWeight: 600,
               color: "#ffffff",
-              background: "#16171a",
+              background: "#1b1719",
               border: "none",
-              borderRadius: "6px",
+              borderRadius: "999px",
               cursor: "pointer",
             }}
           >
@@ -67,12 +64,11 @@ export default function GlobalError({
             <p
               style={{
                 margin: "16px 0 0",
-                fontFamily: "ui-monospace, monospace",
-                fontSize: "11px",
-                color: "#6c6e75",
+                fontSize: "12.5px",
+                color: "#5b5558",
               }}
             >
-              req_{error.digest}
+              Hata kodu: {error.digest}
             </p>
           )}
         </main>

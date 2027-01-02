@@ -1,7 +1,26 @@
 # Tasarım kararları günlüğü
 
-> DESIGN.md §14.4 biçimi. Her UI turunun sonunda buraya yazılır; bir sonraki
-> oturum bunu okur ve aynı hatayı iki kez yapmaz.
+En yeni kayıt üsttedir. **2027-01-02'den önceki kayıtlar eski arayüzü ("Mürekkep") anlatır**; oradaki bölüm numaraları
+eski `DESIGN.md`'ye aittir ve bugünkü kurallar için bağlayıcı değildir.
+
+---
+
+## 2027-01-02 · arayüz baştan · "Mühür bordosu"
+
+**Karar.** Gri kabuk, tek beyaz çalışma yüzeyi, siyah birincil eylem; bordo yalnız marka, bekleyen karar ve seçili
+kaynak. Ürünün imzası gerçek şartname sayfasıdır.
+
+**Neden.** Önceki arayüz düzenliydi ama ürünün ne yaptığını ilk bakışta göstermiyordu: kanıt, listedeki küçük bir
+bağlantıydı. Şimdi belge her ana ekranda görünür ve inceleme üç sütunda (kuyruk, belge, karar) yapılır.
+
+**Eklenen yollar.** Tek belge silme, silinen ihaleyi sonradan geri alma, aboneliğe yansımayan ödeme olaylarını yeniden
+işleme. Uçlar vardı, arayüzü yoktu.
+
+**Düzeltilen ifadeler.** Tanıtımda kodda karşılığı olmayan özellikler (tek oturum açma, öncelikli kuyruk, API erişimi)
+"Yakında" diye işaretlendi; dayanaksız "en çok tercih edilen" rozeti kalktı.
+
+**Ders.** Font değişkeni `<body>`'deyken `--font-sans` `:root`'ta çözülemedi ve bütün arayüz sessizce sistem fontuna
+düştü. Ekran görüntüsü "güzel" duruyordu; ancak tarayıcıya hangi fontu çizdiğini sorunca görüldü.
 
 ---
 

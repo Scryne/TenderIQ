@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Bulgu düzeltme dialogu (Sprint 3.2, §4.3): kategoriye özgü alanlar.
+ * Bulgu düzeltme dialogu: kategoriye özgü alanlar.
  * Yalnız gerçekten değişen alanlar PATCH'e gider; hiç değişiklik yoksa uyarılır.
  */
 
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -66,11 +67,11 @@ function FieldSelect({
   const id = useId();
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id}>
         {label}
       </Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} size="sm" className="w-full">
+        <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -99,7 +100,7 @@ function TextField({
   const id = useId();
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id}>
         {label}
       </Label>
       {multiline ? (
@@ -119,7 +120,7 @@ function MandatoryField({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <Label className="flex items-center gap-2 text-[13px] font-normal">
+    <Label className="flex items-center gap-2 font-normal">
       <Checkbox checked={value} onCheckedChange={(checked) => onChange(checked === true)} />
       Zorunlu gereklilik
     </Label>
@@ -313,12 +314,12 @@ function EditForm({
 
   return (
     <>
-      <div className="grid gap-4 py-2">{body}</div>
+      <DialogBody className="grid gap-4">{body}</DialogBody>
       <DialogFooter>
-        <Button variant="secondary" size="sm" onClick={onClose} disabled={pending}>
+        <Button variant="secondary" onClick={onClose} disabled={pending}>
           Vazgeç
         </Button>
-        <Button size="sm" onClick={submit} loading={pending}>
+        <Button onClick={submit} loading={pending}>
           Düzeltmeyi kaydet
         </Button>
       </DialogFooter>

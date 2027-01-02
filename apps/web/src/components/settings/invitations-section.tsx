@@ -95,7 +95,7 @@ export function InvitationsSection() {
   const rows = (invitations.data ?? []) as Invitation[];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader className="block">
           <CardTitle as="h2">Yeni davet</CardTitle>
@@ -104,7 +104,7 @@ export function InvitationsSection() {
             son geçerlilik tarihi aşağıdaki listede görünür.
           </CardDescription>
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent className="pt-4">
           <form
             className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
@@ -141,13 +141,13 @@ export function InvitationsSection() {
               </Select>
             </div>
             <Button type="submit" loading={invite.isPending}>
-              <Send strokeWidth={1.75} />
+              <Send />
               Davet et
             </Button>
           </form>
-          <p className="mt-2.5 text-xs text-ink-3">
-            İzleyici bulguları görür ama onaylayamaz · Üye inceleme yapar · Yönetici plan ve üye
-            yönetir.
+          <p className="mt-3 text-sm text-ink-2">
+            İzleyici bulguları görür ama karar veremez. Üye inceleme yapar. Yönetici ayrıca planı ve
+            üyeleri yönetir.
           </p>
         </CardContent>
       </Card>
@@ -156,11 +156,11 @@ export function InvitationsSection() {
         <CardHeader className="block">
           <CardTitle as="h2">Bekleyen davetler</CardTitle>
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent className="pt-4">
           {invitations.isPending && <Skeleton className="h-16 w-full" />}
           {invitations.isError && (
             <InlineError
-              message={invitations.error.message}
+              message={userMessage(invitations.error)}
               onRetry={() => void invitations.refetch()}
             />
           )}
@@ -173,15 +173,15 @@ export function InvitationsSection() {
             />
           )}
           {rows.length > 0 && (
-            <ul className="divide-y divide-border overflow-hidden rounded-sm border border-border">
+            <ul className="divide-y divide-border">
               {rows.map((invitation) => {
                 const status = inviteStatus(invitation);
                 return (
-                  <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink-1">{invitation.email}</p>
+                      <p className="truncate font-medium">{invitation.email}</p>
                       <p
-                        className="mt-0.5 text-xs text-ink-3"
+                        className="text-sm text-ink-2"
                         title={formatDateTime(invitation.expires_at)}
                       >
                         Geçerlilik {formatRelative(invitation.expires_at)}
@@ -192,12 +192,12 @@ export function InvitationsSection() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="text-ink-3 hover:bg-danger-weak hover:text-danger"
+                      className="hover:bg-danger-weak hover:text-danger"
                       aria-label={`${invitation.email} davetini iptal et`}
                       disabled={revoke.isPending}
                       onClick={() => revoke.mutate(invitation.id)}
                     >
-                      <X strokeWidth={1.75} />
+                      <X />
                     </Button>
                   </li>
                 );

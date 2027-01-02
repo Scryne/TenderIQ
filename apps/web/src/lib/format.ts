@@ -1,5 +1,5 @@
 /**
- * Türkçe biçimlendirme — DESIGN.md Ek B.1. **Tek kaynak.**
+ * Türkçe biçimlendirmenin tek kaynağı.
  *
  * Ekranlarda elle biçimlendirme yasak: `${n.toFixed(2)} ₺`, `toLocaleDateString()`
  * çağrıları ya da şablon içinde nokta/virgül değişimi yapılmaz. Buradaki
@@ -57,6 +57,7 @@ const dateLong = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "numeric",
 });
+const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "long" });
 const dateTime = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TIME_ZONE,
   day: "2-digit",
@@ -94,7 +95,7 @@ export function formatCurrencyPrecise(value: number): string {
 }
 
 /**
- * `₺8,40` → `{ symbol: "₺", amount: "8,40" }` — §6.5: para birimi sayıdan
+ * `₺8,40` → `{ symbol: "₺", amount: "8,40" }` — para birimi sayıdan
  * **daha küçük ve muted** olur.
  *
  * Ayırma elle yapılmaz, Intl'in kendi parçalarından okunur: sembolün sayının
@@ -131,9 +132,19 @@ function toDate(value: string | number | Date): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
+/** Sunucunun `YYYY-MM-DD` takvim günü; saat dilimine göre kaymaz. */
+export function parseDay(value: string): Date {
+  return new Date(`${value}T00:00:00`);
+}
+
 /** `25.07.2026` */
 export function formatDate(value: string | number | Date): string {
   return dateShort.format(toDate(value));
+}
+
+/** `25 Temmuz`: parseDay ile gelen takvim günleri için (saat dilimi yerel). */
+export function formatDayMonth(value: Date): string {
+  return dayMonth.format(value);
 }
 
 /** `25 Tem 2026` — başlıklarda ve tek satırlık meta bilgilerde okunaklı. */
@@ -163,7 +174,7 @@ const RELATIVE_STEPS: [limitSeconds: number, divisor: number, unit: Intl.Relativ
   ];
 
 /**
- * `3 saat önce` · `2 gün sonra`. Tabloda göreli, `title`'da tam tarih (§8.3).
+ * `3 saat önce` · `2 gün sonra`. Tabloda göreli, `title`'da tam tarih.
  * Ek uyumu kırılmasın diye Intl'e bırakılır; elle "…'in" eklenmez (Ek B.3).
  */
 export function formatRelative(value: string | number | Date, now: Date = new Date()): string {
@@ -173,6 +184,13 @@ export function formatRelative(value: string | number | Date, now: Date = new Da
     if (magnitude < limit) return relative.format(Math.round(deltaSeconds / divisor), unit);
   }
   return formatDate(value);
+}
+
+const hour = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", hour12: false });
+
+/** İstanbul saatiyle günün saati (0-23). */
+export function hourOf(moment: Date): number {
+  return Number(hour.format(moment)) % 24;
 }
 
 const todayParts = new Intl.DateTimeFormat("en-US", {

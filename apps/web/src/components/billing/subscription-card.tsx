@@ -1,23 +1,11 @@
 "use client";
 
 /**
- * Abonelik durumu ve iptal akışı — `/usage` sayfasının ikinci kartı.
+ * Abonelik durumu ve iptal akışı.
  *
- * **Karanlık desen yok (bilinçli kısıt).** `/sartlar` §3 koşulsuz cayma hakkı
- * taahhüt ediyor; bir hakkın arayüzde sürtünmeyle zorlaştırılması onu fiilen
- * geri almaktır. Bu yüzden burada:
- *
- * - iptal, plana geçmekle aynı derinlikte (bir tık + bir onay);
- * - onay adımında yazı yazdırma, tutma teklifi, "gerçekten emin misiniz"
- *   suçlaması ya da gizlenmiş buton yok;
- * - onay kutusundaki birincil eylem iptalin KENDİSİ, "vazgeç" değil;
- * - iptal butonu `danger` değil: kırmızı, geri alınamaz ve yıkıcı bir işlem
- *   demektir — bu ikisi de değil (dönem sonuna kadar tek tıkla geri alınır);
- * - geri alma, iptalin gösterildiği yerin TAM YANINDA durur.
- *
- * Tarihler `formatDate` üzerinden (Ek B.1); "erişim şu tarihe kadar sürüyor"
- * ve "sıradaki tahsilat" ayrı ayrı yazılır — ikisi aynı alandan gelir ama
- * kullanıcı için farklı anlamlara sahiptir ve biri diğerinin yerine geçemez.
+ * `/sartlar` koşulsuz cayma hakkı verir; arayüz bunu zorlaştırmaz: iptal plana
+ * geçmekle aynı derinliktedir, tutma teklifi yoktur, geri alma iptalin yazıldığı
+ * yerdedir. Kırmızı düğme de değildir, çünkü dönem sonuna kadar geri alınabilir.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,7 +32,7 @@ import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { apiErrorMessage, userMessage } from "@/lib/errors";
 
-/** Abonelik verisini etkileyen tüm sorgular — mutasyon sonrası birlikte tazelenir. */
+/** Abonelik verisini etkileyen tüm sorgular, değişiklikten sonra birlikte tazelenir. */
 const AFFECTED_QUERIES = [["subscription"], ["usage"], ["billing-plans"]];
 
 export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
@@ -77,7 +65,6 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
     onSuccess: (result) => {
       setConfirmOpen(false);
       invalidateAll();
-      // Geçmiş zaman (Ek B.2) + kullanıcının asıl merak ettiği bilgi: ne zamana kadar.
       toast.success(
         result.current_period_end === null
           ? "Abonelik iptal edildi."
@@ -118,9 +105,9 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
 
   if (subscription.isPending) {
     return (
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
-          <CardTitle>Abonelik</CardTitle>
+          <CardTitle as="h2">Abonelik</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 pt-0">
           <Skeleton className="h-5 w-64" />
@@ -132,13 +119,13 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
 
   if (subscription.isError) {
     return (
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
-          <CardTitle>Abonelik</CardTitle>
+          <CardTitle as="h2">Abonelik</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           <InlineError
-            message={subscription.error.message}
+            message={userMessage(subscription.error)}
             onRetry={() => void subscription.refetch()}
           />
         </CardContent>
@@ -151,10 +138,10 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
   const busy = cancel.isPending || resume.isPending || keepPlan.isPending;
 
   return (
-    <Card className="mb-6">
+    <Card>
       <CardHeader>
         <div className="min-w-0">
-          <CardTitle>Abonelik</CardTitle>
+          <CardTitle as="h2">Abonelik</CardTitle>
           <CardDescription>
             {canceling
               ? "Aboneliğiniz dönem sonunda sona erecek."
@@ -165,11 +152,7 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
         </div>
       </CardHeader>
 
-      {/* `pt-0` DEĞİL: kart açıklaması bir cümle, altındakiler ise veri ve eylem.
-          Sıfır üst boşlukta üçü tek bir paragraf gibi okunuyordu (§13.3 —
-          hiyerarşi boşlukla anlatılır). */}
       <CardContent className="flex flex-col gap-4 pt-4">
-        {/* İptal edilmiş: erişimin ne zamana kadar sürdüğü EN ÖNEMLİ bilgi. */}
         {canceling && data.current_period_end !== null && (
           <Notice tone="warning">
             <span>
@@ -183,7 +166,6 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
           </Notice>
         )}
 
-        {/* Planlanmış düşürme — iptal gibi bu da geri alınabilir olmalı. */}
         {!canceling && data.pending_plan !== null && data.current_period_end !== null && (
           <Notice tone="info" icon={CalendarClock}>
             <span>
@@ -194,18 +176,17 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
           </Notice>
         )}
 
-        {/* Yenilenen abonelikte kullanıcının sorduğu tek soru: ne zaman çekilecek. */}
         {!canceling && data.next_charge_at !== null && (
-          <dl className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <dt className="text-ink-2">Sıradaki tahsilat</dt>
-            <dd className="font-mono tabular-nums text-ink-1">
+          <dl>
+            <dt className="text-sm text-ink-2">Sıradaki tahsilat</dt>
+            <dd className="mt-0.5 text-xl font-medium">
               {formatDate(data.next_charge_at)}
             </dd>
           </dl>
         )}
 
         {!isAdmin && (data.can_cancel || data.can_resume) && (
-          <p className="text-sm text-ink-3">
+          <p className="text-ink-2">
             Abonelik değişikliği yönetici yetkisi gerektirir. Organizasyon yöneticinizle görüşün.
           </p>
         )}
@@ -214,7 +195,7 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
           <div className="flex flex-wrap gap-2">
             {data.can_resume && (
               <Button variant="secondary" loading={resume.isPending} onClick={() => resume.mutate()}>
-                <RotateCcw aria-hidden strokeWidth={1.75} />
+                <RotateCcw aria-hidden />
                 İptali geri al
               </Button>
             )}
@@ -225,7 +206,7 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
                 loading={keepPlan.isPending}
                 onClick={() => keepPlan.mutate(data.plan)}
               >
-                <RotateCcw aria-hidden strokeWidth={1.75} />
+                <RotateCcw aria-hidden />
                 {data.plan_name} planında kal
               </Button>
             )}
@@ -243,12 +224,12 @@ export function SubscriptionCard({ isAdmin }: { isAdmin: boolean }) {
                     </DialogDescription>
                   </DialogHeader>
                   <DialogBody className="flex flex-col gap-3">
-                    <p className="text-sm text-ink-2">
+                    <p className="text-ink-2">
                       {data.current_period_end === null
                         ? `${data.plan_name} erişiminiz dönem sonuna kadar sürer, yeni tahsilat yapılmaz.`
                         : `${data.plan_name} erişiminiz ${formatDate(data.current_period_end)} tarihine kadar sürer. Bu tarihte ücretsiz plana geçersiniz ve yeni tahsilat yapılmaz.`}
                     </p>
-                    <p className="text-sm text-ink-2">
+                    <p className="text-ink-2">
                       İhaleleriniz, dokümanlarınız ve bulgularınız silinmez; ücretsiz plan
                       limitleri geçerli olur.
                     </p>

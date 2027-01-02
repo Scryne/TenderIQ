@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
         description="Gelen kutunuzu kontrol edin."
       >
         <div className="flex flex-col gap-5">
-          <div className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
+          <div className="flex items-start gap-3 rounded-md bg-success-weak p-4">
             <MailCheck
               aria-hidden
               className="mt-0.5 size-4 shrink-0 text-success"

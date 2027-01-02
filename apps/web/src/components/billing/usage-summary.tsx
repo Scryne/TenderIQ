@@ -1,19 +1,11 @@
 "use client";
 
 /**
- * `/usage` — dönem kullanımı ve depolama (J.6 görünürlüğü, Tur 17).
+ * Dönem kullanımı ve depolama.
  *
- * **Bu ekranın taşıdığı tek soru:** "beni önce ne durduracak, ve ne zaman
- * sıfırlanacak?" Jenerik bir kullanım ekranı dört ölçeri (doküman · sayfa ·
- * bütçe · depolama) eşit ağırlıkta yan yana dizerdi. Bu üründe bu YANLIŞ
- * olurdu: doküman ve sayfa kotaları **bütçeden türetiliyor** (plans.py) ve
- * bütçe her zaman önce doluyor — kota bir TAVAN, bütçe BAĞLAYICI kısıt. Bu
- * yüzden bütçe ölçeri hero konumunda ve tek başına, kotalar onun altında
- * ikincil satırlar olarak duruyor.
- *
- * **Depolama ayrı karttadır** ve bu bilinçli: dönemsel değil kümülatiftir.
- * "Bu dönem" başlığı altına koymak, ay başında sıfırlanacağını ima ederdi —
- * oysa yalnız dosya silinince azalır.
+ * Doküman ve sayfa kotaları bütçeden türetilir (plans.py) ve bütçe önce dolar;
+ * bu yüzden bütçe büyük, kotalar yanında küçüktür. Depolama ayrı karttadır:
+ * dönemsel değil, yalnız dosya silinince azalır.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -27,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { userMessage } from "@/lib/errors";
 import {
   formatBytes,
   formatCurrencyPrecise,
@@ -60,30 +53,27 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
 
   if (usage.isError) {
     return (
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
           <CardTitle as="h2">Bu dönem</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          <InlineError message={usage.error.message} onRetry={() => void usage.refetch()} />
+          <InlineError message={userMessage(usage.error)} onRetry={() => void usage.refetch()} />
         </CardContent>
       </Card>
     );
   }
 
   const { budget, storage, documents, pages } = usage.data;
-  const periodLine = `${formatDate(usage.data.period_start)} – ${formatDate(usage.data.period_end)}`;
+  const periodLine = `${formatDate(usage.data.period_start)} ile ${formatDate(usage.data.period_end)} arası`;
   const resetsOn = formatDate(usage.data.period_end);
 
-  // Tavan dolduğunda sunucu yeni işi REDDEDER (sert tavan; küçük modele düşme
-  // ya da kısmi sonuç yok). "Kalan 0" ile "az kaldı" arasındaki fark bu yüzden
-  // kozmetik değil: biri durmuş bir üründür.
+  // Tavan dolunca sunucu yeni işi reddeder; "az kaldı" ile "durdu" ayrı söylenir.
   const budgetFull = budget.remaining_try !== null && budget.remaining_try <= 0;
   const budgetNear = budget.soft_exceeded && !budgetFull;
   const budgetTone = budgetFull ? "danger" : budgetNear ? "warning" : "ink";
 
-  // İlk kullanım: dört boyutun da sıfır olduğu hâl. Dört boş çubuk çizmek
-  // hiçbir soruyu yanıtlamaz; §10.1 gereği boş durum bir davettir.
+  // İlk kullanımda dört boş çubuk yerine ne kadar hak olduğu söylenir.
   const firstUse =
     budget.spent_try === 0 &&
     budget.reserved_try === 0 &&
@@ -93,7 +83,7 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
 
   if (firstUse) {
     return (
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
           <div className="min-w-0">
             <CardTitle as="h2">Bu dönem</CardTitle>
@@ -112,7 +102,7 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
               </Button>
             }
           />
-          <p className="mt-4 text-xs text-ink-3">
+          <p className="mt-4 text-sm text-ink-2">
             Depolama kotası {formatLimitBytes(storage.limit_bytes)}; dönem sonunda sıfırlanmaz.
           </p>
         </CardContent>
@@ -122,20 +112,18 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
           <div className="min-w-0">
             <CardTitle as="h2">Bu dönem</CardTitle>
-            {/* "01.07.2026 – 01.08.2026 · 01.08.2026 tarihinde sıfırlanır"
-                aynı tarihi iki kez yazıyordu. Ek uyumu riskine girmemek için
-                de tarihe ek getirilmiyor (Ek B.3): "bitiminde" eksiz kalıp. */}
-            <CardDescription>Dönem {periodLine} · bitiminde sıfırlanır</CardDescription>
+            <CardDescription>{periodLine}; dönem bitiminde sıfırlanır</CardDescription>
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-5 pt-4">
+        <CardContent className="grid items-start gap-x-10 gap-y-5 pt-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           {budgetFull && (
             <Notice
+              className="lg:col-span-2"
               tone="danger"
               action={
                 isAdmin ? (
@@ -155,14 +143,15 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
           )}
 
           {budgetNear && (
-            <Notice tone="warning">
+            <Notice tone="warning" className="lg:col-span-2">
               Dönem bütçesinin büyük bölümü kullanıldı. Bütçe dolduğunda yeni analiz
               başlatılamaz; {resetsOn} tarihinde sıfırlanır.
             </Notice>
           )}
 
+          <div className="min-w-0">
           <BudgetMeter
-            label="ANALİZ BÜTÇESİ"
+            label="Analiz bütçesi"
             spent={budget.spent_try}
             reserved={budget.reserved_try}
             limit={budget.limit_try}
@@ -173,18 +162,14 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
           />
 
           {budget.reserved_try > 0 && (
-            <p className="max-w-[68ch] text-xs text-ink-3">
-              Ayrılan tutar süren analizler için bekletiliyor — henüz harcanmadı. İş bitince
+            <p className="mt-3 max-w-[68ch] text-sm text-ink-2">
+              Ayrılan tutar süren analizler için bekletiliyor, henüz harcanmadı. İş bitince
               serbest kalır ve yerine gerçek maliyeti yazılır.
             </p>
           )}
+          </div>
 
-          <div className="flex flex-col gap-4 border-t border-border pt-5">
-            {/* İki ölçerin de kendi eşik cümlesi VAR. Tur 2'de eklenen
-                `showThresholdNote={false}` (aynı cümle iki kez yazılmasın)
-                burada yanlış olurdu: doküman ve sayfa kotaları ayrı sebeplerle
-                dolar — tek bir uzun şartname sayfa kotasını bitirip doküman
-                kotasına dokunmayabilir. Cümleler ayrıştığı için tekrar yok. */}
+          <div className="flex min-w-0 flex-col gap-4 max-lg:border-t max-lg:border-border max-lg:pt-5">
             <Meter
               label="Doküman"
               used={documents.used}
@@ -201,10 +186,7 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
               noteNear="Sayfa kotasının %80'i kullanıldı."
               noteFull="Sayfa kotası doldu. Tek bir uzun şartname bu kotayı tek başına bitirebilir; dönem başında yenilenir."
             />
-            {/* Bu cümle olmadan ekran yalan söylüyor: kotasının üçte birini
-                kullanmış bir kullanıcı "3 dokümandan 1'ini kullandım" görüp
-                reddedilebilir. Kota bir üst sınır, bütçe bağlayıcı kısıt. */}
-            <p className="max-w-[68ch] text-xs text-ink-3">
+            <p className="max-w-[68ch] text-sm text-ink-2">
               Doküman ve sayfa kotası bir üst sınırdır; bir analizi fiilen durduran şey
               yukarıdaki bütçedir. Uzun bir şartname, kısa dokümanlardan çok daha fazla
               bütçe harcar.
@@ -213,7 +195,7 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
         </CardContent>
       </Card>
 
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
           <div className="min-w-0">
             <CardTitle as="h2">Depolama</CardTitle>
@@ -237,15 +219,11 @@ export function UsageSummary({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/**
- * §10.3 — skeleton gerçek içeriğin ŞEKLİNİ taklit eder: hero sayı, çubuk,
- * açıklama satırı, iki ölçer. Jenerik iki kutu, yükleme bitince sayfanın
- * zıplamasına yol açardı.
- */
+/** İskelet, yüklenen içeriğin biçimini korur; sayfa zıplamaz. */
 function UsageSummarySkeleton() {
   return (
     <>
-      <Card className="mb-6" aria-busy>
+      <Card aria-busy>
         <CardHeader>
           <div className="min-w-0">
             <CardTitle as="h2">Bu dönem</CardTitle>
@@ -268,7 +246,7 @@ function UsageSummarySkeleton() {
           </div>
         </CardContent>
       </Card>
-      <Card className="mb-6" aria-busy>
+      <Card aria-busy>
         <CardHeader>
           <CardTitle as="h2">Depolama</CardTitle>
         </CardHeader>

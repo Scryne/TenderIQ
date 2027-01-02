@@ -1,50 +1,11 @@
-import Link from "next/link";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { EvidenceRail, SourceRef } from "@/components/evidence";
+import { BrandLink } from "@/components/marketing/site-chrome";
+import { SPECIMEN_FINDINGS, SpecimenPage } from "@/components/marketing/specimen";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 
-/** Marka işareti — kaynağa bağlı satır motifinin en küçük hali. */
-export function BrandMark({ className }: { className?: string }) {
-  return (
-    <span
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-md bg-accent text-ink-on-accent",
-        className,
-      )}
-    >
-      <svg viewBox="0 0 20 20" className="size-4" aria-hidden fill="none">
-        <path
-          d="M3 4.5h14M3 10h10M3 15.5h6"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <circle cx="16.5" cy="15.5" r="1.75" fill="currentColor" />
-      </svg>
-    </span>
-  );
-}
-
-export function BrandLockup({ href = "/" }: { href?: string }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-2.5" aria-label="TenderIQ ana sayfa">
-      <BrandMark />
-      <span className="font-display text-base font-semibold tracking-tight text-ink-1">
-        TenderIQ
-      </span>
-    </Link>
-  );
-}
-
-/**
- * Auth iskeleti — DESIGN.md §9.6.
- *
- * Sol: form, maks 400px, dikey ortalı. Sağ: marka alanı — stok fotoğraf değil,
- * ürünün kendi imza motifi ve tek bir tipografik ifade. Sağ sütun 1024px
- * altında tamamen kalkar; giriş ekranında kaydırmaya değecek içerik değildir.
- */
+/** Kimlik sayfaları: solda form, sağda ürünün yaptığı iş (1024px altında kalkar). */
 export function AuthLayout({
   title,
   description,
@@ -57,50 +18,37 @@ export function AuthLayout({
   footer?: ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-      {/* Marka, form ve alt not AYNI sol kenarda hizalanır ve blok olarak
-          sütunda ortalanır. Formu tek başına ortalayıp markayı sola bırakmak
-          kompozisyonu dağıtıyordu. */}
-      <main className="flex min-w-0 flex-col items-center px-5 py-8 sm:px-10">
+    <div className="grid min-h-dvh bg-canvas p-2 sm:p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <main className="flex min-w-0 flex-col items-center rounded-xl bg-surface px-5 py-7 shadow-frame sm:px-10">
         <div className="w-full max-w-[400px]">
-          <BrandLockup />
+          <BrandLink />
         </div>
         <div className="flex w-full max-w-[400px] flex-1 flex-col justify-center py-10">
-          <h1 className="font-display text-2xl font-semibold text-ink-1">{title}</h1>
-          {description !== undefined && (
-            <p className="mt-2 max-w-[46ch] text-sm text-ink-2">{description}</p>
-          )}
+          <h1 className="text-3xl font-medium">{title}</h1>
+          {description !== undefined && <p className="mt-2 text-ink-2">{description}</p>}
           <div className="mt-7">{children}</div>
         </div>
         {footer !== undefined && (
-          <div className="w-full max-w-[400px] text-xs text-ink-3">{footer}</div>
+          <div className="w-full max-w-[400px] text-ink-2">{footer}</div>
         )}
       </main>
-
-      <aside className="relative hidden overflow-hidden border-l border-border bg-surface lg:flex lg:flex-col lg:justify-center lg:px-12">
-        <div aria-hidden className="bg-rule pointer-events-none absolute inset-0 opacity-60" />
-        <div className="relative max-w-[440px]">
-          <p className="font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-ink-1">
-            Bir bulgu, kaynağını gösteremiyorsa bulgu değildir.
-          </p>
-          <p className="mt-4 max-w-[52ch] text-sm text-ink-2">
-            TenderIQ her gereksinimi, her riski ve her teslim belgesini şartnamedeki tam sayfa ve
-            maddeye bağlar. Kararı siz verirsiniz — kanıtı ürün getirir.
-          </p>
-
-          {/* İmza motifinin canlı örneği: gerçek ekranın bir parçası. */}
-          <div className="mt-8 rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <EvidenceRail tone="danger">
-              <p className="text-[13.5px] leading-5 text-ink-1">
-                Yüklenici, sözleşme bedelinin %6&apos;sı oranında kesin teminat verecektir.
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <SourceRef page={42} section="4.3.1" />
-                <Badge tone="danger" dot>
-                  Yüksek risk
-                </Badge>
-              </div>
-            </EvidenceRail>
+      <aside className="hidden min-w-0 flex-col justify-center px-10 py-8 lg:flex xl:px-16">
+        <p className="max-w-[16ch] text-4xl font-medium text-balance">
+          Kaynağı olmayan bulgu rapora girmez.
+        </p>
+        <p className="mt-3 max-w-[52ch] text-lg text-ink-2">
+          Her gereksinim, risk ve belge şartnamedeki sayfasına ve maddesine bağlı gelir. Kararı
+          siz verirsiniz.
+        </p>
+        <div className="relative mt-8 max-w-[600px] pb-16">
+          <SpecimenPage active="sure" />
+          <div className="absolute right-0 bottom-0 w-[330px] rounded-lg bg-overlay p-4 shadow-lg xl:-right-6">
+            <Badge tone="danger">Yüksek risk</Badge>
+            <p className="mt-2 font-medium">{SPECIMEN_FINDINGS[1].text}</p>
+            <p className="mt-2.5 flex items-center gap-1.5 text-sm text-ink-2">
+              <Check aria-hidden className="size-4 text-success" strokeWidth={2.4} />
+              İnceleyen onayladı, sayfa 24
+            </p>
           </div>
         </div>
       </aside>
@@ -108,25 +56,14 @@ export function AuthLayout({
   );
 }
 
-/**
- * Tek amaçlı sayfa kabuğu (e-posta doğrulama, davet kabulü). Form değil,
- * tek bir sonucu bildirir — ortalanmış tek sütun doğru biçimdir.
- */
-export function AuthNotice({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+/** Tek sonuç bildiren sayfalar: e-posta doğrulama, davet, 404. */
+export function AuthNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-5 py-10">
-      <div className="w-full max-w-[440px]">
-        <BrandLockup />
-        <div className="mt-6 rounded-lg border border-border bg-surface p-6">
-          <h1 className="font-display text-xl font-semibold text-ink-1">{title}</h1>
-          <div className="mt-3 flex flex-col gap-4 text-sm text-ink-2">{children}</div>
-        </div>
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[460px] rounded-xl bg-surface p-7 shadow-frame sm:p-9">
+        <BrandLink />
+        <h1 className="mt-8 text-2xl font-medium">{title}</h1>
+        <div className="mt-3 flex flex-col gap-4 text-ink-2">{children}</div>
       </div>
     </main>
   );

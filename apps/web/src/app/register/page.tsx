@@ -26,7 +26,7 @@ type RegisterResult = {
   email_delivery?: "sent" | "suppressed" | "duplicate" | "failed" | null;
 };
 
-/** Zorunlu alan yıldızı — ekran okuyucuya da duyurulur (§12). */
+/** Zorunlu alan yıldızı; ekran okuyucuya da duyurulur. */
 function Required() {
   return (
     <span className="text-danger" aria-hidden>
@@ -36,13 +36,8 @@ function Required() {
 }
 
 /**
- * Kayıt ekranı — DESIGN.md §9.6 (giriş ekranıyla AYNI iskelet).
- *
- * Bu ekranın tek işi: firmayı ürüne sokmak. Ama kayıt sırasında geri
- * alınamayan **tek** karar var — organizasyon kısa adı (slug). Hesap kapatma
- * onayında kullanıcıdan birebir yazması istenir ve backend Türkçe harf kabul
- * etmez. Bu yüzden slug gizli bir alan değil, **ekranın imza öğesi**: firma
- * adından canlı türetilir, kullanıcı görür ve isterse düzeltir.
+ * Kayıt. Kısa ad (slug) sonradan değişmez ve hesap kapatırken birebir yazdırılır;
+ * bu yüzden unvandan canlı türetilir, görünür durur ve düzeltilebilir.
  */
 function RegisterForm() {
   const router = useRouter();
@@ -138,7 +133,7 @@ function RegisterForm() {
         title="Bu adrese e-posta ulaşmıyor"
         description="Hesabınız oluşturuldu, ancak doğrulama e-postası bu adrese teslim edilemiyor."
       >
-        <div className="flex flex-col gap-4 text-sm leading-6 text-ink-2">
+        <div className="flex flex-col gap-4 text-ink-2">
           <p>
             <strong className="font-medium text-ink-1">{email.trim()}</strong> adresine yapılan
             önceki gönderimler kalıcı olarak geri döndü. Bu yüzden yeni denemeler otomatik
@@ -168,7 +163,7 @@ function RegisterForm() {
             Hesabınız var mı?{" "}
             <Link
               href="/login"
-              className="text-ink-2 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
+              className="font-semibold text-ink-1 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
             >
               Giriş yapın
             </Link>
@@ -176,7 +171,7 @@ function RegisterForm() {
           </span>
         }
       >
-        <p className="text-sm leading-6 text-ink-2">
+        <p className="text-ink-2">
           Sıra size geldiğinde <strong className="font-medium text-ink-1">{email.trim()}</strong>{" "}
           adresine davet bağlantısı göndereceğiz. Bu arada{" "}
           <Link
@@ -200,7 +195,7 @@ function RegisterForm() {
           Hesabınız var mı?{" "}
           <Link
             href="/login"
-            className="text-ink-2 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
+            className="font-semibold text-ink-1 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
           >
             Giriş yapın
           </Link>
@@ -225,10 +220,9 @@ function RegisterForm() {
           register.mutate();
         }}
       >
-        {/* Hata form ÜSTÜNDE tek blok, alan altında değil (§9.6). */}
         {register.isError && <InlineError message={userMessage(register.error)} />}
 
-        <p className="text-xs text-ink-3">
+        <p className="text-sm text-ink-2">
           <Required /> işaretli alanlar zorunludur.
         </p>
 
@@ -246,14 +240,11 @@ function RegisterForm() {
             placeholder="Örn. Yılmaz Mühendislik San. Tic. Ltd. Şti."
             aria-describedby="org-slug-hint"
           />
-          {/* Türetilen kısa ad ile onu değiştirme eylemi AYNI satırda durur:
-              alan altında iki ayrı yardım satırı, formun dikey ritmini yalnız
-              bu grupta bozuyordu (tur 1 kritiği). */}
-          <div className="flex items-baseline justify-between gap-3 text-xs text-ink-3">
+          <div className="flex items-baseline justify-between gap-3 text-sm text-ink-2">
             <p id="org-slug-hint" className="min-w-0">
               {slugReady ? (
                 <>
-                  Çalışma alanı: <span className="font-mono text-ink-2">{slug}</span>
+                  Çalışma alanı: <span className="font-semibold text-ink-1 break-all">{slug}</span>
                 </>
               ) : (
                 "Çalışma alanı kısa adı unvandan türetilir."
@@ -274,9 +265,6 @@ function RegisterForm() {
           </div>
         </div>
 
-        {/* Türetilen kısa ad kalıcı kimliktir (hesap kapatma onayında birebir
-            yazılır) — düzeltme yolu kapalı olmamalı, ama alanı baştan açmak
-            formu gereksiz uzatır. */}
         {slugTouched && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="org-slug">
@@ -291,7 +279,7 @@ function RegisterForm() {
               aria-invalid={!slugReady || undefined}
               aria-describedby="org-slug-help"
             />
-            <p id="org-slug-help" className="text-xs text-ink-3">
+            <p id="org-slug-help" className="text-sm text-ink-2">
               Yalnız küçük harf, rakam ve tire. Hesabı kapatırken bu adı yazmanız istenir.
             </p>
           </div>
@@ -299,7 +287,7 @@ function RegisterForm() {
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="full-name">
-            Ad soyad <span className="text-xs font-normal text-ink-3">(isteğe bağlı)</span>
+            Ad soyad <span className="text-sm font-normal text-ink-2">(isteğe bağlı)</span>
           </Label>
           <Input
             id="full-name"
@@ -340,7 +328,7 @@ function RegisterForm() {
             onChange={(event) => setPassword(event.target.value)}
             aria-describedby="password-help"
           />
-          <p id="password-help" className="text-xs text-ink-3">
+          <p id="password-help" className="text-sm text-ink-2">
             En az {MIN_PASSWORD_LENGTH} karakter.
           </p>
         </div>
@@ -349,7 +337,7 @@ function RegisterForm() {
           Hesap oluştur
         </Button>
 
-        <p className="text-xs leading-5 text-ink-3">
+        <p className="text-sm text-ink-2">
           Hesap oluşturarak{" "}
           <Link href="/sartlar" className="underline decoration-border-strong underline-offset-4">
             kullanım şartlarını

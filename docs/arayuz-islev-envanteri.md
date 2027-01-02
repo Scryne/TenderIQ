@@ -1,7 +1,8 @@
 # Arayüz işlev envanteri
 
-Tarih: 2026-12-31. Amaç: arayüz sıfırdan yazılırken hiçbir işlevin kaybolmaması. Görünüm (renk, düzen,
-yazı tipi) burada yoktur; `DESIGN.md` konusudur. Her satır yeni arayüzde bir karşılık bulmalıdır.
+Tarih: 2026-12-31, yeni arayüze göre güncellendi: 2027-01-02. Amaç: arayüz yeniden yazılırken hiçbir işlevin
+kaybolmaması. Görünüm (renk, düzen,
+yazı tipi) burada yoktur; `DESIGN.md` konusudur. Her satırın yeni arayüzde karşılığı var.
 
 Yollar `apps/web/src/` altındadır; `lib/`, `components/` ve `app/` ile başlar. API yolları `/api/v1`
 önekiyle okunur (`GET /tenders` = `GET /api/v1/tenders`).
@@ -25,7 +26,8 @@ Yollar `apps/web/src/` altındadır; `lib/`, `components/` ve `app/` ile başlar
 | `components/providers.tsx` | Sorgu önbelleği (30 sn taze, 1 yeniden deneme, odakta yenileme yok), tema (varsayılan açık, sistem destekli), ipucu gecikmesi 200 ms. |
 | `lib/format.ts` | Türkçe sayı, para, bayt, tarih (İstanbul dilimi) ve kalan gün. |
 
-Klavye kısayolu yoktur. Menü, sekme, pencere ve seçiciler Radix'in ok/Enter/Esc davranışını kullanır.
+İncelemede `j` sonraki, `k` önceki bulguya geçer. "İçeriğe geç" bağlantısı kabukta, tanıtımda ve hukuki
+sayfalarda ilk odaktır. Menü, sekme, pencere ve seçiciler Radix'in ok/Enter/Esc davranışını kullanır.
 
 ## 2. Roller
 
@@ -48,8 +50,9 @@ kapı sunucudadır (403). Rol bilinmiyorken düğmeler gösterilir.
 | Çalışma alanı seçici | Etkin alan işaretli ve devre dışı; başka alan seçilince önbellek boşalır, `/panel` açılır, bildirim çıkar. Altında "Çalışma alanı ayarları". | `GET /auth/memberships`, `POST /api/session/switch-org` |
 | Gezinme | Panel, İhalelerim, Yetkinlik profili, Kullanım ve abonelik, Ayarlar; etkin olan `aria-current`. | |
 | Kenar çubuğunu daralt/genişlet | Tercih `localStorage` `tiq.sidebar`; daraltılmışken adlar ipucunda, marka `/panel`'e gider. | |
-| Mobil menü | `lg` altında çekmece; bağlantıya basınca kapanır. | |
-| Konum izi | Yalnız ihale ayrıntısı ve incelemede (İhalelerim / İhale detayı / İnceleme). | |
+| Mobil menü | `lg` altında altta sabit beş sekme. | |
+| Geri bağlantısı | İhale ayrıntısı ve incelemede başlığın solunda. | |
+| Plan özeti | Kenar çubuğunda doküman ve sayfa kotası, "Planı yönet". | `GET /usage` |
 | İhalelerde ara | `/tenders`'a gider. | |
 | Tema | Açık/koyu; ilk boyada yer tutucu. | |
 | Hesap menüsü | Ad, rol, e-posta; Hesap ayarları; Oturumu kapat. `me` gelene dek devre dışı. | `GET /auth/me`, `DELETE /api/session` |
@@ -63,7 +66,8 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 
 - Süren analiz varken 15 sn'de bir kendini yeniler.
 - Durumlar: yükleniyor (iskelet), hata (Yeniden dene), ihale yok ("Panel ilk ihalenizle açılır" + Yeni ihale), dolu.
-- Dört sayaç: Eleme riski (`exposures_total`, `exposure_tenders`), İncelemeye hazır, Analiz sürüyor, Aylık kota (yüzde çubuğu, %80'de uyarı, dönem sonu).
+- Dört sayaç: Eleme riski (`exposures_total`, `exposure_tenders`), İncelemeye hazır, Verilen karar, Analiz sürüyor. Aylık kota kenar çubuğunda.
+- Öndeki ihale: kalan gün, karar bekleyen, zarfa girecek belge, takvim çizgisi, "Bulguları incele", "Rapor indir". "Kararınızı bekliyor" listesinden doğrudan onay.
 - Eleme riski sayacı yalnız inceleme bitmiş ve eksik yoksa olumlu tonda. `incomplete_tenders` ya da `unassessed_tenders` > 0 ise "Analiz eksik" ve "Bu liste eksik olabilir: …" uyarısı; hazır ihale yoksa "İncelenmiş ihale yok".
 - "Eleme riski taşıyan maddeler": ilk 6, her biri incelemeye bağlantı, kaynak sayfa/madde, ihale adı, "Karşılanmıyor"/"Yüksek risk" etiketi; fazlası "N madde daha var".
 - "Son teklif takvimi": ilk 6; tarih ayrıştırılamadıysa metin gösterilir, kalan gün etiketi yalnız tarihli maddede (geçti / ≤3 gün / ≤10 gün / diğer). Kalan gün İstanbul gününe göre, dakikada bir tazelenir.
@@ -71,9 +75,9 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 
 ### `/tenders` · `app/(app)/tenders/page.tsx`, `components/tenders/tender-list-view.tsx` · `GET /tenders`
 
-- Durum süzgeci: Tümü, İncelemeye hazır, Analiz ediliyor, Taslak, Arşiv (her birinde sayı). Başlıkta arama (Türkçe büyük/küçük harf). "Filtreleri temizle".
+- Durum süzgeci: Tümü, İncelemeye hazır, Analiz ediliyor, Taslak, Arşiv (her birinde sayı). Başlıkta arama (Türkçe büyük/küçük harf).
 - Satır: başlık, durum ipucu, durum; hazırsa "Bulguları incele" (`/review`), değilse "Aç". Mobilde kart.
-- Durumlar: yükleniyor, hata + Yeniden dene, hiç ihale yok, süzgeç sonucu boş, "N kayıttan M tanesi". Analiz sürerken 15 sn'de bir yenilenir.
+- Durumlar: yükleniyor, hata + Yeniden dene, hiç ihale yok, süzgeç sonucu boş. Analiz sürerken 15 sn'de bir yenilenir.
 - **Yeni ihale** (`components/tenders/new-tender-dialog.tsx`, `POST /tenders`): İhale başlığı (zorunlu, en çok 200). Başarıda ihale sayfası açılır. Sunucu hatası pencerede.
 
 ### `/tenders/[id]` · `app/(app)/tenders/[id]/page.tsx`, `components/tenders/tender-detail-view.tsx`
@@ -86,16 +90,18 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 - İşleme adımları (`components/tenders/pipeline.tsx`): Kuyrukta, Ayrıştırma, İndeksleme, Çıkarım, Hazır. Başarısızda sunucunun nedeni, deneme sayısı, "Yeniden dene" (`POST /jobs/{id}/retry`).
 - Yükleme kartı: sürükle-bırak ya da seç; `.pdf .docx .xlsx`; en çok 100 MB ve boş dosya reddi istemcide; Doküman türü (Teknik, İdari, Sözleşme, Zeyilname, Diğer; analiz kapsamını değiştirmez). Akış: `POST /tenders/{id}/documents` → depoya imzalı PUT → `POST /documents/{id}/complete`. Kota, depolama, doğrulanmamış e-posta ve tür hataları sunucu metniyle.
 - Eksik analiz notu (`components/tenders/analysis-notice.tsx`): işlenemeyen belgelerin adı, süren belgeler, kaynağına bağlanamadığı için gizlenen bulgu sayısı. Özet alınamazsa "doğrulanamadı" + Yeniden dene.
-- **Sil** (`delete-tender-dialog.tsx`, `DELETE /tenders/{id}`): onay penceresi, 30 gün açıklaması. Bildirimde "Geri al" (`POST /tenders/{id}/restore`); geri alma arayüzde yalnız burada var.
+- **Sil** (`delete-tender-dialog.tsx`, `DELETE /tenders/{id}`): onay penceresi, 30 gün açıklaması. Bildirimde "Geri al" (`POST /tenders/{id}/restore`); bildirim kapandıktan sonra listenin altındaki silinen ihaleler bölümünden de geri alınır.
+- **Belgeyi sil** (`DELETE /documents/{id}`): onay penceresi; belgenin bulguları ve kararları da gider, geri alınamaz.
 
 ### `/tenders/[id]/review` · `app/(app)/tenders/[id]/review/page.tsx`
 
 `GET /tenders/{id}/{requirements|deliverables|risks|timeline|compliance}`, `GET /tenders/{id}/documents`, `GET /documents/{id}/file`
 
-- Kategoriler (sayılarıyla): Gereksinim, Belge, Risk, Takvim, Uygunluk. Kategori değişince süzgeç ve seçim sıfırlanır.
+- Kategoriler (sayılarıyla): Tümü, Gereksinim, Belge, Risk, Takvim, Uygunluk. Kategori değişince süzgeç ve seçim sıfırlanır.
 - Süzgeçler: tür (riskte önem, uygunlukta durum), inceleme durumu, "Yalnız zorunlu" (gereksinim ve belge), Sıfırla.
-- İlerleme: karar verilen / toplam (etkin kategori).
-- Satır (`components/review/finding-row.tsx`): metin, sayfa ve madde, etiketler, inceleme durumu. Tıklama belgeyi o sayfaya götürür ve alıntıyı vurgular. Eylemler: Onayla, Reddet, Düzelt, İncelemeyi geri al, Yorumlar, Geçmiş.
+- İlerleme: karar verilen / toplam (bütün bulgular). Karardan sonra sıradaki bekleyen bulguya geçilir; karar kaydedilemezse aynı bulguya dönülür.
+- Bir tür yüklenemezse "Yüklenemeyen tür: …" ve "Bulgular yüklenemedi" yazar; "bulgu çıkarılmadı" denmez.
+- Satır (`components/review/finding-queue.tsx`; karar ve eylemler `decision-panel.tsx`): metin, sayfa ve madde, etiketler, inceleme durumu. Tıklama belgeyi o sayfaya götürür ve alıntıyı vurgular. Eylemler: Onayla, Reddet, Düzelt, İncelemeyi geri al, Yorumlar, Geçmiş.
 - Toplu işlem: görünenlerin tümünü seç, onayla, reddet, vazgeç. Yalnız görünen satırlara uygulanır; 500'lük parçalarla `POST /tenders/{id}/findings/bulk-review`; atlanan sayısı bildirilir.
 - Kararlar iyimser uygulanır, hata olursa geri alınır ve liste tazelenir (`components/review/use-finding-review.ts`; `PATCH /requirements|deliverables|risks|timeline-events|compliance-results/{id}`).
 - **Düzelt** (`edit-finding-dialog.tsx`): gereksinim (metin, tür, zorunlu), belge (ad, tür, zorunlu), risk (metin, önem, kategori), takvim (öğe, tür, değer), uygunluk (durum, gerekçe). Yalnız değişen alan gider; değişiklik yoksa "Değişiklik yapılmadı."; hata olursa pencere açık kalır.
@@ -118,7 +124,7 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 - Bu dönem: analiz bütçesi (harcanan, ayrılan, kalan), doküman ve sayfa ölçerleri, %80 ve dolu metinleri, yenilenme tarihi; bütçe dolunca yöneticiye "Planları gör" (`#planlar`). İlk kullanım boş durumu. Depolama ayrı kart.
 - Abonelik: sıradaki tahsilat; iptal (`POST /billing/subscription/cancel`, onay penceresi, yazı yazdırılmaz); iptali geri al (`…/resume`); planlı düşürmede "… planında kal" (`POST /billing/checkout`). Yönetici değilse açıklama.
 - Planlar: Ücretsiz, Pro, Kurumsal. "Bu plana geç" (`POST /billing/checkout`): `checkout_url` https ise oraya gider, değilse hata; `effective_at` varsa tarihli bildirim. Mevcut plan, bekleyen plan, iptal varken engel, kurumsalda satış e-postası.
-- Yönetici teşhisi (yalnız yönetici): harcama, ayrılan, tavan, çağrı, tutarı hesaplanamayan; kur yok / kur eski / fiyatlanamayan / doğrulanmamış model notları.
+- Yönetici teşhisi (yalnız yönetici): harcama, ayrılan, tavan, çağrı, tutarı hesaplanamayan; kur yok / kur eski / fiyatlanamayan / doğrulanmamış model notları. Uygulanamamış ödeme olayları ve yeniden deneme (`components/billing/payment-events.tsx`; `GET /billing/dead-letters`, `POST …/{id}/retry`).
 
 ### `/settings` · `app/(app)/settings/page.tsx`, `components/settings/*`
 
@@ -165,9 +171,6 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 
 | Uç | Not |
 |---|---|
-| `DELETE /documents/{id}` | Tek belge silinemiyor; depolama dolunca metin "eski dokümanları silin" diyor, yolu ihaleyi silmek. |
-| `GET /billing/dead-letters`, `POST …/{id}/retry` | Uygulanamamış ödeme olayları yalnız API'den. |
-| `POST /tenders/{id}/restore` | Yalnız silme bildirimindeki "Geri al"; bildirim kapanınca yol yok. |
 | `GET /organizations/current`, `GET /jobs/{id}` | Arayüz kullanmıyor. |
 | İhale arşivleme | `archived` süzgeci var, arşivleyen uç yok. |
 | `components/system-status.tsx` (`GET /system/version`) | Hiçbir sayfaya bağlı değil. |

@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Seçim kutusu — kontrol yüksekliği 36px (sm: 32px), radius 6px.
- * Açılan liste "yüzen" bir yüzeydir → `shadow-md` burada meşrudur (§5.5).
- * Açılış 160ms `--ease-emphasis` (§11.1).
+ * Açılan liste "yüzen" bir yüzeydir → `shadow-md` burada meşrudur.
+ * Açılış 160ms `--ease-emphasis`.
  */
 function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -34,11 +34,11 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-2 rounded-sm border border-border-strong bg-surface px-3",
+        "flex w-fit items-center justify-between gap-2 rounded-md border border-border-strong bg-surface px-3",
         "text-sm whitespace-nowrap text-ink-1 transition-[border-color,box-shadow] duration-[120ms] ease-out",
         "data-[size=default]:h-9 data-[size=sm]:h-8",
         "data-[placeholder]:text-ink-3",
-        "focus-visible:border-ink-1 focus-visible:ring-[3px] focus-visible:ring-ink-1/12 focus-visible:outline-none",
+        "focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand/15 focus-visible:outline-none",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "aria-invalid:border-danger",
         "*:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2",

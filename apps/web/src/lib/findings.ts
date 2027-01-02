@@ -55,7 +55,7 @@ export const CATEGORY_TO_KIND: Record<FindingCategory, FindingKind> = {
   compliance: "compliance",
 };
 
-/** İnceleme durumu rozetleri (§7.8 tonları): üç durum + red (Sprint 3.2). */
+/** İnceleme durumu rozetleri. */
 export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: StatusTone }> = {
   pending: { label: "Onay bekliyor", tone: "neutral" },
   approved: { label: "Onaylandı", tone: "success" },
@@ -104,10 +104,70 @@ export const COMPLIANCE_STATUS: Record<string, { label: string; tone: StatusTone
   unmet: { label: "Karşılanmıyor", tone: "danger" },
 };
 
-/** Kaynak referansı metni: `s. 12 · §2.3 Teknik Şartlar` (mono ile dizilir). */
-export function sourceRef(source: FindingSource): string {
-  const section = source.section?.trim();
-  return section != null && section !== "" ? `s. ${source.page} · ${section}` : `s. ${source.page}`;
+/** Kaynak konumu ve karar durumu dışında her türün ortak görünümü. */
+export type FindingItem = {
+  id: string;
+  category: FindingCategory;
+  finding: AnyFinding;
+  title: string;
+  status: ReviewStatus;
+  /** Sınıflandırma: önem, uygunluk durumu ya da tür. */
+  tag: { label: string; tone: StatusTone };
+  mandatory: boolean;
+  /** Eleme riski: yüksek risk ya da karşılanmayan gereksinim. */
+  exposure: boolean;
+};
+
+export function toFindingItem(category: FindingCategory, finding: AnyFinding): FindingItem {
+  const base = {
+    id: finding.id,
+    category,
+    finding,
+    // Bayat API kodu `review` alanını göndermezse sayfa çökmez, bulgu bekliyor görünür.
+    status: (finding.review as AnyFinding["review"] | undefined)?.status ?? ("pending" as const),
+    mandatory: "is_mandatory" in finding && finding.is_mandatory,
+    exposure: false,
+  };
+  if ("severity" in finding) {
+    const severity = RISK_SEVERITY[finding.severity];
+    return {
+      ...base,
+      title: finding.text,
+      tag: {
+        label: severity === undefined ? finding.severity : `${severity.label} risk`,
+        tone: severity?.tone ?? "neutral",
+      },
+      exposure: finding.severity === "high",
+    };
+  }
+  if ("requirement_text" in finding) {
+    const status = COMPLIANCE_STATUS[finding.status];
+    return {
+      ...base,
+      title: finding.requirement_text,
+      tag: { label: status?.label ?? finding.status, tone: status?.tone ?? "neutral" },
+      exposure: finding.status === "unmet",
+    };
+  }
+  if ("value_text" in finding) {
+    return {
+      ...base,
+      title: `${finding.label}: ${finding.value_text}`,
+      tag: { label: TIMELINE_KIND_LABELS[finding.kind] ?? finding.kind, tone: "neutral" },
+    };
+  }
+  if ("name" in finding) {
+    return {
+      ...base,
+      title: finding.name,
+      tag: { label: DELIVERABLE_KIND_LABELS[finding.kind] ?? finding.kind, tone: "neutral" },
+    };
+  }
+  return {
+    ...base,
+    title: finding.text,
+    tag: { label: REQUIREMENT_KIND_LABELS[finding.kind] ?? finding.kind, tone: "neutral" },
+  };
 }
 
 /** PDF vurgu katmanının çizeceği kutu; konumsuz formatlarda (DOCX/XLSX) null. */

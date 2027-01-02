@@ -2,13 +2,7 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/**
- * Kart — DESIGN.md §5.5 + §9.2 "dengeli" yoğunluk.
- *
- * radius 10px · 1px kenarlık · **gölge YOK**. Gölge yalnız yüzeyin üstünde
- * yüzen şeyler içindir (dropdown, modal, toast). Her karta gölge = ucuz
- * görünüm (§5.5, §13.5). Padding 20px; bölümler `border-t` ile ayrılır.
- */
+/** Kart: 16px yarıçap, iç çizgi, gölge yok. Yumuşak zeminli kart için `bg-surface-2 border-transparent`. */
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -57,7 +51,7 @@ function CardTitle({
   return (
     <Heading
       data-slot="card-title"
-      className={cn("font-display text-lg leading-6 font-semibold text-ink-1", className)}
+      className={cn("text-lg font-semibold text-ink-1", className)}
       {...props}
     />
   );

@@ -28,14 +28,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/tenders";
@@ -138,10 +130,10 @@ export function MembersSection({
           </div>
           {rows.length > 0 && <Badge tone="neutral">{formatNumber(rows.length)} üye</Badge>}
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent className="pt-3">
           {members.isPending && <Skeleton className="h-32 w-full" />}
           {members.isError && (
-            <InlineError message={members.error.message} onRetry={() => void members.refetch()} />
+            <InlineError message={userMessage(members.error)} onRetry={() => void members.refetch()} />
           )}
           {members.data !== undefined && rows.length === 0 && (
             <EmptyState
@@ -152,161 +144,74 @@ export function MembersSection({
             />
           )}
           {rows.length > 0 && (
-            <div className="overflow-hidden rounded-sm border border-border">
-              {/* §7.4 — mobilde tablo kart listesine döner; üç sütun 375px'de
-                  sıkışıp rol seçicisini kullanılamaz hale getiriyordu. */}
-              <ul className="divide-y divide-border md:hidden">
-                {rows.map((member) => {
-                  const isSelf = member.user_id === currentUserId;
-                  return (
-                    <li key={member.user_id} className="flex flex-col gap-3 p-4">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar className="size-8 shrink-0">
-                          <AvatarFallback className="text-xs font-semibold">
-                            {initialsOf(member)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-ink-1">
-                            {member.full_name ?? member.email}
-                          </p>
-                          {member.full_name != null && (
-                            <p className="truncate text-xs text-ink-3">{member.email}</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isAdmin && !isSelf ? (
-                          <Select
-                            value={member.role}
-                            onValueChange={(role) =>
-                              changeRole.mutate({ userId: member.user_id, role: role as Role })
-                            }
-                          >
-                            <SelectTrigger size="sm" className="w-36" aria-label="Üye rolü">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {ROLES.map((role) => (
-                                <SelectItem key={role.value} value={role.value}>
-                                  {role.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge tone="neutral">
-                            {ROLE_LABELS[member.role] ?? member.role}
-                            {isSelf && " (siz)"}
-                          </Badge>
-                        )}
+            <ul className="divide-y divide-border">
+              {rows.map((member) => {
+                const isSelf = member.user_id === currentUserId;
+                const name = member.full_name ?? member.email;
+                return (
+                  <li key={member.user_id} className="flex flex-wrap items-center gap-3 py-3">
+                    <Avatar className="size-9">
+                      <AvatarFallback className="bg-brand-weak text-sm font-semibold text-brand">
+                        {initialsOf(member)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1 basis-44">
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-2">
+                        <span className="truncate font-medium">{name}</span>
                         {!member.email_verified && <Badge tone="warning">Doğrulanmadı</Badge>}
-                        {isAdmin && !isSelf && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="ml-auto text-ink-3 hover:bg-danger-weak hover:text-danger"
-                            aria-label={`${member.full_name ?? member.email} üyesini çıkar`}
-                            onClick={() => setRemoving(member)}
+                      </p>
+                      {member.full_name != null && (
+                        <p className="truncate text-sm text-ink-2">{member.email}</p>
+                      )}
+                    </div>
+                    {isAdmin && !isSelf ? (
+                      <>
+                        <Select
+                          value={member.role}
+                          disabled={changeRole.isPending}
+                          onValueChange={(role) =>
+                            changeRole.mutate({ userId: member.user_id, role: role as Role })
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            className="w-36 max-sm:flex-1"
+                            aria-label={`${name} üyesinin rolü`}
                           >
-                            <Trash2 strokeWidth={1.75} />
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-b-0 hover:bg-transparent">
-                    <TableHead>ÜYE</TableHead>
-                    <TableHead className="w-44">ROL</TableHead>
-                    <TableHead className="w-14 text-right">{isAdmin ? "İŞLEM" : ""}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((member) => {
-                    const isSelf = member.user_id === currentUserId;
-                    return (
-                      <TableRow key={member.user_id}>
-                        <TableCell className="max-w-0">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <Avatar className="size-8 shrink-0">
-                              <AvatarFallback className="text-xs font-semibold">
-                                {initialsOf(member)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0">
-                              <span className="flex min-w-0 items-center gap-2">
-                                <span className="truncate font-medium text-ink-1">
-                                  {member.full_name ?? member.email}
-                                </span>
-                                {!member.email_verified && (
-                                  <Badge tone="warning">Doğrulanmadı</Badge>
-                                )}
-                              </span>
-                              {member.full_name != null && (
-                                <span className="block truncate text-xs text-ink-3">
-                                  {member.email}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {isAdmin && !isSelf ? (
-                            <Select
-                              value={member.role}
-                              onValueChange={(role) =>
-                                changeRole.mutate({ userId: member.user_id, role: role as Role })
-                              }
-                            >
-                              <SelectTrigger size="sm" className="w-36" aria-label="Üye rolü">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {ROLES.map((role) => (
-                                  <SelectItem key={role.value} value={role.value}>
-                                    {role.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <span className="text-sm text-ink-2">
-                              {ROLE_LABELS[member.role] ?? member.role}
-                              {isSelf && <span className="text-ink-3"> (siz)</span>}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {isAdmin && !isSelf && (
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-ink-3 hover:bg-danger-weak hover:text-danger"
-                              aria-label={`${member.full_name ?? member.email} üyesini çıkar`}
-                              onClick={() => setRemoving(member)}
-                            >
-                              <Trash2 strokeWidth={1.75} />
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-              </div>
-            </div>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ROLES.map((role) => (
+                              <SelectItem key={role.value} value={role.value}>
+                                {role.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="hover:bg-danger-weak hover:text-danger"
+                          aria-label={`${name} üyesini çıkar`}
+                          onClick={() => setRemoving(member)}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="text-ink-2">
+                        {ROLE_LABELS[member.role] ?? member.role}
+                        {isSelf && " (siz)"}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </CardContent>
       </Card>
 
-      {/* §8.7 — yıkıcı işlemde onay butonu eylemi TEKRAR EDER, "Sil" demez. */}
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent size="sm">
           <DialogHeader>
@@ -320,11 +225,11 @@ export function MembersSection({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <p className="text-sm text-ink-2">Bu işlem geri alınamaz.</p>
+            <p className="text-ink-2">Bu işlem geri alınamaz.</p>
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="secondary">İptal</Button>
+              <Button variant="secondary">Vazgeç</Button>
             </DialogClose>
             <Button
               variant="danger"

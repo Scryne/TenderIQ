@@ -7,6 +7,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/states";
+import { DeleteDocumentDialog } from "@/components/tenders/delete-document-dialog";
 import { AnalysisNotice } from "@/components/tenders/analysis-notice";
 import { DeleteTenderDialog } from "@/components/tenders/delete-tender-dialog";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   type DocumentRow,
 } from "@/components/tenders/tender-detail-view";
 import { api } from "@/lib/api";
+import { useTenderOverviews } from "@/lib/overview";
 import { useTenderStream } from "@/lib/tender-stream";
 import { apiErrorMessage, userMessage } from "@/lib/errors";
 import { useCanWrite } from "@/lib/session";
@@ -44,6 +46,9 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<string>("technical");
   const { snapshot, connected } = useTenderStream(tenderId);
+  const overview = useTenderOverviews().data?.find((item) => item.id === tenderId);
+  // Canlı akışın sıradaki karesi gelene kadar silinen belge listede kalmasın.
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
 
   const tender = useQuery({
     queryKey: ["tender", tenderId],
@@ -158,7 +163,7 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
 
   // SSE snapshot'ı geldiyse onu esas al; dosya boyutu/türü REST'ten tamamlanır.
   const restById = new Map(restRows.map((row) => [row.id, row]));
-  const rows: DocumentRow[] =
+  const rows: DocumentRow[] = (
     snapshot?.documents.map((document) => ({
       id: document.id,
       filename: document.filename,
@@ -166,7 +171,8 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       kind: restById.get(document.id)?.kind ?? null,
       sizeBytes: restById.get(document.id)?.sizeBytes ?? null,
       job: document.job,
-    })) ?? restRows;
+    })) ?? restRows
+  ).filter((row) => !deletedIds.includes(row.id));
 
   const reviewReady = rows.some((row) => row.job?.status === "review_ready");
 
@@ -195,7 +201,7 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
         title="İhale bulunamadı"
         description="Bu ihale silinmiş ya da çalışma alanınıza ait değil. İhaleler listesinden devam edin."
         action={
-          <Button asChild variant="secondary">
+          <Button asChild variant="raised">
             <Link href="/tenders">İhalelerime dön</Link>
           </Button>
         }
@@ -207,6 +213,7 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
   return (
     <TenderDetailView
       title={tender.data?.title ?? "İhale"}
+      overview={overview}
       documents={rows}
       documentsState={
         documents.isPending && snapshot === null
@@ -215,7 +222,7 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
             ? "error"
             : "ready"
       }
-      errorMessage={documents.error?.message}
+      errorMessage={documents.isError ? userMessage(documents.error) : undefined}
       onRetry={() => void documents.refetch()}
       connected={connected}
       reviewHref={`/tenders/${tenderId}/review`}
@@ -223,6 +230,18 @@ export default function TenderDetailPage({ params }: { params: Promise<{ id: str
       notice={reviewReady ? <AnalysisNotice tenderId={tenderId} className="mb-4" /> : undefined}
       deleteAction={
         <DeleteTenderDialog tenderId={tenderId} title={tender.data?.title ?? "Bu ihale"} />
+      }
+      documentAction={
+        canWrite
+          ? (row) => (
+              <DeleteDocumentDialog
+                tenderId={tenderId}
+                documentId={row.id}
+                filename={row.filename}
+                onDeleted={() => setDeletedIds((ids) => [...ids, row.id])}
+              />
+            )
+          : undefined
       }
       onRetryJob={canWrite ? (jobId) => retryJob.mutate(jobId) : undefined}
       retryingJobId={retryJob.isPending ? retryJob.variables : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Download, ShieldAlert } from "lucide-react";
+import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -96,7 +96,7 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader>
+        <CardHeader className="block">
           <CardTitle as="h2">Verilerimin kopyası</CardTitle>
           <CardDescription>
             Hesabınıza ve bu organizasyona ait kayıtların makine-okunur (JSON) kopyasını
@@ -104,34 +104,31 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
             listelenir; dosyalara inceleme ekranından erişebilirsiniz.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-4">
           <Button
             variant="secondary"
             onClick={() => exportData.mutate()}
-            disabled={exportData.isPending}
+            loading={exportData.isPending}
           >
-            <Download strokeWidth={1.75} />
-            {exportData.isPending ? "Hazırlanıyor…" : "Verilerimi indir"}
+            <Download aria-hidden />
+            Verilerimi indir
           </Button>
         </CardContent>
       </Card>
 
       {isAdmin && (
-        <Card className="border-danger/30">
-          <CardHeader>
-            <CardTitle as="h2" className="flex items-center gap-2">
-              <ShieldAlert strokeWidth={1.75} className="size-4 text-danger" />
-              Hesabı kapat
-            </CardTitle>
+        <Card>
+          <CardHeader className="block">
+            <CardTitle as="h2">Hesabı kapat</CardTitle>
             <CardDescription>
               Organizasyon ve tüm ihaleler, dokümanlar, bulgular silinir. Tüm üyelerin
               erişimi hemen kesilir.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-4">
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
-                <Button variant="danger">Hesabı kapat</Button>
+                <Button variant="danger-ghost" className="bg-danger-weak">Hesabı kapat</Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
@@ -141,18 +138,18 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
                   </DialogDescription>
                 </DialogHeader>
                 <DialogBody className="flex flex-col gap-4">
-                  <p className="text-sm text-ink-2">
+                  <p className="text-ink-2">
                     Tüm ihaleler, dokümanlar ve bulgular önce erişime kapatılır, ardından
                     kalıcı olarak silinir. Yanlışlıkla kapattıysanız bu süre içinde destek
                     ile iletişime geçin.
                   </p>
-                  <p className="text-sm text-ink-2">
+                  <p className="text-ink-2">
                     Fatura ve kullanım kayıtlarınız, vergi mevzuatı gereği saklanmaya devam
                     eder; bunlar silinemez.
                   </p>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="confirm-slug">
-                      Onaylamak için <span className="font-mono">{organizationSlug}</span> yazın
+                      Onaylamak için <strong className="font-semibold">{organizationSlug}</strong> yazın
                     </Label>
                     <Input
                       id="confirm-slug"
@@ -178,13 +175,10 @@ export function DataRightsSection({ isAdmin }: { isAdmin: boolean }) {
                   <Button
                     variant="danger"
                     onClick={() => closeAccount.mutate()}
-                    disabled={
-                      closeAccount.isPending ||
-                      organizationSlug === "" ||
-                      confirmSlug !== organizationSlug
-                    }
+                    loading={closeAccount.isPending}
+                    disabled={organizationSlug === "" || confirmSlug !== organizationSlug}
                   >
-                    {closeAccount.isPending ? "Kapatılıyor…" : "Hesabı kalıcı olarak kapat"}
+                    Hesabı kalıcı olarak kapat
                   </Button>
                 </DialogFooter>
               </DialogContent>

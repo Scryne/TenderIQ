@@ -57,7 +57,7 @@ export function LoginForm() {
           Hesabınız yok mu?{" "}
           <Link
             href="/register"
-            className="text-ink-2 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
+            className="font-semibold text-ink-1 underline decoration-border-strong underline-offset-4 hover:decoration-ink-1"
           >
             Ücretsiz hesap oluşturun
           </Link>
@@ -72,7 +72,6 @@ export function LoginForm() {
           login.mutate();
         }}
       >
-        {/* Hata form ÜSTÜNDE tek blok, alan altında değil (§9.6). */}
         {login.isError && <InlineError message={userMessage(login.error)} />}
 
         <div className="flex flex-col gap-1.5">

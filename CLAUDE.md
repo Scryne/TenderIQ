@@ -1,31 +1,23 @@
-# CLAUDE.md — TenderIQ
+# CLAUDE.md: TenderIQ
 
-## Frontend kuralları — ATLANAMAZ
+## Arayüz
 
-UI/frontend içeren HER görevde, kod yazmadan önce `DESIGN.md` dosyasını baştan sona
-oku ve `design/refs/README.md` içindeki referans notlarını incele.
+Arayüz içeren her görevde, kod yazmadan önce `DESIGN.md` okunur. Renk, tipografi ve bileşen kuralları oradadır;
+kesin değerler `apps/web/src/app/globals.css` içindedir.
 
-- `DESIGN.md` Bölüm 13 (Anti-slop) ve Bölüm 14 (Görsel doğrulama döngüsü) atlanamaz.
-- Görev, Bölüm 15'teki Definition of Done listesi doldurulmadan "bitti" sayılmaz.
-- Her UI görevinin sonunda `design/decisions.md` güncellenir.
-- Doldurulmuş BRIEF `DESIGN.md` Bölüm 4'tedir; `kirmizi_cizgiler` bağlayıcıdır.
-
-### Görsel doğrulama nasıl çalıştırılır
-
-`chrome-devtools` MCP bu projede kurulu değil. Yerine kurulu Playwright kullanılır:
+- Görsel doğrulama atlanmaz: dört genişlikte görüntü alınır, açılıp bakılır, konsol hatası ve taşma sıfırdır.
+- Her arayüz işinin sonunda `design/decisions.md` başına kısa bir kayıt eklenir.
 
 ```bash
 pnpm --filter @tenderiq/web dev        # ayrı terminalde, :3000
-node scripts/shoot.mjs <rota> [etiket] # 375/768/1440/1920 → design/shots/
+node scripts/shoot.mjs <rota> [etiket] # 375/768/1440/1920, çıktı design/shots/
 ```
 
-Alınan PNG'ler **gerçekten okunur** (Read tool görseli gösterir), her viewport için
-ayrı kritik yazılır. En az 2 tur (DESIGN.md §14.1).
+`/design/tokens` ve `/design/preview` sunucu olmadan bütün token'ları, bileşenleri ve ekran durumlarını gösterir.
 
-## Genel proje kuralları
+## Genel kurallar
 
-- Türkçe biçimlendirme `Intl.*` ile yapılır; elle biçimlendirme yok (DESIGN.md Ek B).
-- Frontend backend'e yalnız `@tenderiq/api-client` üzerinden erişir (tip-güvenli sözleşme).
-- 21st.dev Magic MCP gibi harici kod üreten araçların çıktısı commit'lenmeden önce
-  okunur (prompt injection riski — DESIGN.md §2.4).
-- `next build`, dev sunucusu ayaktayken **çalıştırılmaz** (`.next` bozulur).
+- Türkçe biçimlendirme `Intl.*` ile, yalnız `apps/web/src/lib/format.ts` üzerinden yapılır.
+- Ön yüz arka uca yalnız `@tenderiq/api-client` üzerinden erişir (tip güvenli sözleşme).
+- Harici kod üreten araçların çıktısı commit'lenmeden önce okunur (prompt injection riski).
+- `next build`, dev sunucusu ayaktayken çalıştırılmaz (`.next` bozulur).

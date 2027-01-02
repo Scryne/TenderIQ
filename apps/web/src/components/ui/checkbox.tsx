@@ -6,7 +6,7 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Onay kutusu — 16px, radius 4px, işaretliyken mürekkep dolgu (§8.19). */
+/** Onay kutusu — 18px, işaretliyken mürekkep dolgu. */
 function Checkbox({
   className,
   ...props
@@ -15,7 +15,7 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 rounded-[4px] border border-border-strong bg-surface",
+        "peer size-[18px] shrink-0 rounded-[5px] border border-border-strong bg-surface",
         "transition-colors duration-[120ms] ease-out",
         "hover:border-ink-2",
         "data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-ink-on-accent",

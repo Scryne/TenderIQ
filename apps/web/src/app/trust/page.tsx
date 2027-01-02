@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     "Verinizin TenderIQ içinde izlediği yol, sıfır saklama yapay zekâ yapılandırması, alt işleyen listesi, veri konumu ve güvenlik önlemleri.",
 };
 
-/** Verinin ürün içinde izlediği yol — güven, soyut vaatle değil akışla kurulur. */
+/** Verinin ürün içinde izlediği yol; güven, soyut vaatle değil akışla kurulur. */
 const FLOW: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Lock,
@@ -27,7 +27,7 @@ const FLOW: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Layers,
     title: "2. Ayrıştırma",
-    body: "Doküman sayfa ve madde düzeyinde parçalanır. Her parça hangi sayfanın hangi koordinatından geldiğini taşır — kaynak gösterimi buradan doğar.",
+    body: "Doküman sayfa ve madde düzeyinde parçalanır. Her parça hangi sayfanın hangi koordinatından geldiğini taşır; kaynak gösterimi buradan doğar.",
   },
   {
     icon: KeyRound,
@@ -55,12 +55,12 @@ const SECTIONS: LegalSectionData[] = [
         <div className="flex flex-col gap-4">
           {FLOW.map((step) => (
             <div key={step.title} className="flex gap-3.5">
-              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-sm border border-border bg-surface">
-                <step.icon aria-hidden className="size-[18px] text-ink-2" strokeWidth={1.75} />
+              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-brand-weak">
+                <step.icon aria-hidden className="size-[18px] text-brand" strokeWidth={1.75} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink-1">{step.title}</p>
-                <p className="mt-1 text-sm leading-6 text-ink-2">{step.body}</p>
+                <p className="font-semibold text-ink-1">{step.title}</p>
+                <p className="mt-0.5">{step.body}</p>
               </div>
             </div>
           ))}
@@ -136,7 +136,7 @@ const SECTIONS: LegalSectionData[] = [
         <p>
           Güvenlik öz denetimi düzenli olarak tekrarlanır; bulgular ve kabul edilen riskler kayıt
           altına alınır. Bir güvenlik açığı fark ederseniz{" "}
-          <Value value={LEGAL_CONFIG.company.securityEmail} field="company.securityEmail" /> adresine bildirin — bildirimlere{" "}
+          <Value value={LEGAL_CONFIG.company.securityEmail} field="company.securityEmail" /> adresine bildirin; bildirimlere{" "}
           5 iş günü içinde dönülür.
         </p>
       </>
@@ -169,8 +169,8 @@ const SECTIONS: LegalSectionData[] = [
                 className="text-ink-1 underline decoration-border-strong underline-offset-4"
               >
                 Aydınlatma metni
-              </Link>{" "}
-              — hangi veri, hangi amaçla, ne kadar süre.
+              </Link>
+              : hangi veri, hangi amaçla, ne kadar süre.
             </>,
             <>
               <Link
@@ -178,8 +178,8 @@ const SECTIONS: LegalSectionData[] = [
                 className="text-ink-1 underline decoration-border-strong underline-offset-4"
               >
                 Veri işleme sözleşmesi (DPA)
-              </Link>{" "}
-              — kurumsal müşteriler için sözleşme eki.
+              </Link>
+              : kurumsal müşteriler için sözleşme eki.
             </>,
             <>
               <Link
@@ -187,8 +187,8 @@ const SECTIONS: LegalSectionData[] = [
                 className="text-ink-1 underline decoration-border-strong underline-offset-4"
               >
                 Kullanım şartları
-              </Link>{" "}
-              — hizmet seviyesi ve sorumluluk sınırları.
+              </Link>
+              : hizmet seviyesi ve sorumluluk sınırları.
             </>,
           ]}
         />

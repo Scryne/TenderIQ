@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminUsageCard } from "@/components/billing/admin-usage-card";
+import { PaymentEventsCard } from "@/components/billing/payment-events";
 import { SubscriptionCard } from "@/components/billing/subscription-card";
 import { PLANS_ANCHOR, UsageSummary } from "@/components/billing/usage-summary";
 import { PageHeader, SectionHeader } from "@/components/shell/page-header";
@@ -12,18 +13,16 @@ import { CardGridSkeleton, ErrorState } from "@/components/states";
 import { StatusPill } from "@/components/status-pill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
+import { salesMailto } from "@/lib/sales";
 import { SUBSCRIPTION_STATUS } from "@/lib/tenders";
 import { cn } from "@/lib/utils";
 import { paymentPageUrl } from "@/lib/checkout";
 import { apiErrorMessage, userMessage } from "@/lib/errors";
 
-/** Plan limiti: sayı mono (§6.5 tabular), "Sınırsız" gövde fontunda (§6.2 mono rolü sayıdır). */
-function LimitValue({ limit }: { limit: number | null }) {
-  if (limit === null) return <span className="font-medium text-ink-1">Sınırsız</span>;
-  return <span className="font-mono text-ink-1">{formatNumber(limit)}</span>;
+function limitText(limit: number | null): string {
+  return limit === null ? "Sınırsız" : `Ayda ${formatNumber(limit)}`;
 }
 
 function formatPrice(tier: string, priceTry: number): string {
@@ -105,11 +104,8 @@ export default function UsagePage() {
   });
 
   const isAdmin = me.data?.role === "admin";
-  // Bekleyen iptal, durumun KENDİSİNİ ezer. Abonelik iptal edildiğinde teknik
-  // durum ACTIVE kalır (erişim dönem sonuna kadar sürer) — ama sayfanın tepesinde
-  // "Etkin" yazarken hemen altında "dönem sonunda sona erecek" demek, kullanıcıyı
-  // hangisine inanacağını bilmez hâlde bırakır. Rozet en görünür bilgidir;
-  // gerçeği söylemek zorundadır.
+  // Bekleyen iptalde teknik durum ACTIVE kalır; rozet yine de iptali söyler, yoksa
+  // hemen altındaki "dönem sonunda sona erecek" cümlesiyle çelişir.
   const status =
     subscription.data?.cancel_at_period_end === true
       ? { label: "Dönem sonunda bitiyor", tone: "warning" as const }
@@ -118,154 +114,119 @@ export default function UsagePage() {
         : SUBSCRIPTION_STATUS[usage.data.status];
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
       <PageHeader
         title="Kullanım ve abonelik"
         description="Bu dönemki analiz bütçenizi, kotanızı ve depolama alanınızı görün; planınızı yönetin."
         meta={status !== undefined && <StatusPill tone={status.tone} label={status.label} />}
+        className="mb-0"
       />
 
-      {/* Kartlar arası 24px, "Planlar" bölümünden önce 32px (§5.3): bölüm ayrımı
-          kart ayrımından büyük olmalı, yoksa üç blok da eşit uzaklıkta durur ve
-          hangisinin bir bütün olduğu okunmaz. */}
       <UsageSummary isAdmin={isAdmin} />
 
-      <SubscriptionCard isAdmin={isAdmin} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)]">
+        <SubscriptionCard isAdmin={isAdmin} />
 
-      <SectionHeader
-        id={PLANS_ANCHOR}
-        className="mt-2 mb-3"
-        title="Planlar"
-        description={
-          isAdmin
-            ? "Yükseltme anında geçerli olur; düşürme, ödediğiniz dönemin sonunda uygulanır."
-            : "Plan değişikliği için organizasyon yöneticisiyle görüşün."
-        }
-      />
-
-      {plans.isPending && <CardGridSkeleton count={3} height={260} />}
-      {plans.isError && (
-        <ErrorState
-          title="Planlar alınamadı"
-          description={plans.error.message}
-          onRetry={() => void plans.refetch()}
-          compact
-        />
-      )}
-
-      {plans.data !== undefined && (
-        <div className="grid items-stretch gap-4 sm:grid-cols-3">
-          {plans.data.map((plan) => (
-            <Card
-              key={plan.tier}
-              className={cn(
-                "justify-between",
-                plan.is_current && "border-accent ring-1 ring-accent",
-              )}
-            >
-              <div>
-                <CardHeader className="block">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle>{plan.display_name}</CardTitle>
+        <section aria-labelledby={PLANS_ANCHOR} className="min-w-0">
+          <SectionHeader
+            id={PLANS_ANCHOR}
+            title="Planlar"
+            description={
+              isAdmin
+                ? "Yükseltme anında geçerli olur; düşürme, ödediğiniz dönemin sonunda uygulanır."
+                : me.data === undefined
+                  ? undefined
+                  : "Plan değişikliği için organizasyon yöneticisiyle görüşün."
+            }
+          />
+          {plans.isPending && <CardGridSkeleton count={3} height={250} />}
+          {plans.isError && (
+            <ErrorState
+              title="Planlar alınamadı"
+              description={userMessage(plans.error)}
+              onRetry={() => void plans.refetch()}
+              compact
+            />
+          )}
+          {plans.data !== undefined && (
+            <ul className="grid items-stretch gap-3 sm:grid-cols-3">
+              {plans.data.map((plan) => (
+                <li
+                  key={plan.tier}
+                  className={cn(
+                    "flex flex-col rounded-lg p-5",
+                    plan.is_current ? "bg-brand-weak" : "bg-surface-2",
+                  )}
+                >
+                  <h3 className="flex flex-wrap items-center justify-between gap-2 text-lg font-semibold">
+                    {plan.display_name}
                     {plan.is_current && <Badge tone="ink">Mevcut</Badge>}
-                  </div>
-                  <p className="mt-3 flex items-baseline gap-1.5">
-                    <span className="font-display text-2xl font-semibold text-ink-1">
+                  </h3>
+                  <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
+                    <span className="text-2xl font-medium">
                       {formatPrice(plan.tier, plan.monthly_price_try)}
                     </span>
-                    {plan.tier !== "enterprise" && (
-                      <span className="text-sm text-ink-3">/ ay</span>
-                    )}
+                    {plan.tier !== "enterprise" && <span className="text-sm text-ink-2">ayda</span>}
                   </p>
-                </CardHeader>
-                <CardContent className="pt-4">
-                  <ul className="flex flex-col gap-2.5 text-sm text-ink-2">
-                    <li className="flex items-start gap-2">
-                      <Check
-                        aria-hidden
-                        className="mt-0.5 size-4 shrink-0 text-success"
-                        strokeWidth={2.25}
-                      />
-                      <span>
-                        <LimitValue limit={plan.documents_per_month} />{" "}
-                        doküman / ay
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <Check
-                        aria-hidden
-                        className="mt-0.5 size-4 shrink-0 text-success"
-                        strokeWidth={2.25}
-                      />
-                      <span>
-                        <LimitValue limit={plan.pages_per_month} />{" "}
-                        sayfa / ay
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <Check
-                        aria-hidden
-                        className="mt-0.5 size-4 shrink-0 text-success"
-                        strokeWidth={2.25}
-                      />
-                      <span>Kaynağa bağlı bulgular · Word ve Excel çıktısı</span>
-                    </li>
+                  <ul className="mt-4 mb-5 flex flex-1 flex-col gap-2">
+                    {[
+                      `${limitText(plan.documents_per_month)} doküman`,
+                      `${limitText(plan.pages_per_month)} sayfa`,
+                      "Word ve Excel raporu",
+                    ].map((feature) => (
+                      <li key={feature} className="flex items-start gap-2">
+                        <Check
+                          aria-hidden
+                          className="mt-[3px] size-[15px] shrink-0 text-brand"
+                          strokeWidth={2.4}
+                        />
+                        {feature}
+                      </li>
+                    ))}
                   </ul>
-                </CardContent>
-              </div>
-              <CardContent className="pt-0">
-                {plan.is_current ? (
-                  <Button variant="secondary" className="w-full" disabled>
-                    Mevcut planınız
-                  </Button>
-                ) : plan.tier === subscription.data?.pending_plan ? (
-                  // Sunucu bu geçişi zaten planladı; aynı butonu tekrar sunmak
-                  // "uygulanmadı mı?" sorusunu doğurur. Geri alma abonelik
-                  // kartında, kararın gösterildiği yerde duruyor.
-                  <p className="text-center text-xs text-ink-3">
-                    Dönem sonunda bu plana geçilecek
-                  </p>
-                ) : plan.tier === "enterprise" ? (
-                  <Button variant="secondary" className="w-full" asChild>
-                    <a href="mailto:satis@tenderiq.local?subject=Kurumsal%20plan">
-                      Satışla görüşün
-                    </a>
-                  </Button>
-                ) : !isAdmin ? (
-                  <p className="text-center text-xs text-ink-3">
-                    Plan değişikliği yönetici yetkisi gerektirir
-                  </p>
-                ) : subscription.data?.cancel_at_period_end === true ? (
-                  // Sunucu bekleyen iptalin üstüne plan değişimi yazmıyor
-                  // (çakışan iki niyet). Butonu bırakıp 409 aldırmak yerine
-                  // ne yapılacağını söylüyoruz — BRIEF: "devre dışı buton değil,
-                  // nedenini söyleyen metin".
-                  <p className="text-center text-xs text-ink-3">
-                    Plan değiştirmek için önce iptali geri alın
-                  </p>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    className="w-full"
-                    loading={checkout.isPending}
-                    onClick={() => checkout.mutate(plan.tier)}
-                  >
-                    Bu plana geç
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                  {plan.is_current ? (
+                    <p className="flex h-[38px] items-center text-ink-2">Mevcut planınız</p>
+                  ) : plan.tier === subscription.data?.pending_plan ? (
+                    // Geri alma abonelik kartında, kararın yazıldığı yerde durur.
+                    <p className="text-sm text-ink-2">Dönem sonunda bu plana geçilecek</p>
+                  ) : plan.tier === "enterprise" ? (
+                    <Button variant="raised" className="w-full" asChild>
+                      <a href={salesMailto("Kurumsal plan")}>
+                        Satışla görüşün
+                      </a>
+                    </Button>
+                  ) : !isAdmin ? (
+                    <p className="text-sm text-ink-2">
+                      Plan değişikliği yönetici yetkisi gerektirir
+                    </p>
+                  ) : subscription.data?.cancel_at_period_end === true ? (
+                    // Sunucu bekleyen iptalin üstüne plan değişimi yazmaz (409);
+                    // düğme yerine ne yapılacağı söylenir.
+                    <p className="text-sm text-ink-2">Plan değiştirmek için önce iptali geri alın</p>
+                  ) : (
+                    <Button
+                      variant="raised"
+                      className="w-full"
+                      loading={checkout.isPending && checkout.variables === plan.tier}
+                      disabled={checkout.isPending}
+                      onClick={() => checkout.mutate(plan.tier)}
+                    >
+                      Bu plana geç
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
-      {/* Teşhis en altta: yöneticinin de ilk sorusu "kotam bitiyor mu"dur.
-          Rolü sunucu belirliyor (`/usage/admin` 403 verir); buradaki koşul
-          yalnız üyeye gereksiz gürültü göstermemek için. */}
+      {/* Rolü sunucu belirler (uçlar üyeye 403 verir); koşul yalnız gürültüyü azaltır. */}
       {isAdmin && (
-        <div className="mt-8">
+        <>
+          <PaymentEventsCard />
           <AdminUsageCard />
-        </div>
+        </>
       )}
     </div>
   );

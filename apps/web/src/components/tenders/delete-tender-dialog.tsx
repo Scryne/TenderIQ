@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { InlineError } from "@/components/states";
+import { useRestoreTender } from "@/components/tenders/use-restore-tender";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,6 +47,8 @@ export function DeleteTenderDialog({
   const router = useRouter();
   const queryClient = useQueryClient();
 
+  const restore = useRestoreTender();
+
   const remove = useMutation({
     mutationFn: async () => {
       const { error } = await api.DELETE("/api/v1/tenders/{tender_id}", {
@@ -62,24 +65,8 @@ export function DeleteTenderDialog({
         description: `${retentionDays} gün içinde geri alınabilir.`,
         action: {
           label: "Geri al",
-          onClick: () => {
-            void (async () => {
-              const restored = await api
-                .POST("/api/v1/tenders/{tender_id}/restore", {
-                  params: { path: { tender_id: tenderId } },
-                })
-                .then(({ error }) => error === undefined)
-                .catch(() => false);
-              if (!restored) {
-                toast.error("İhale geri alınamadı. Bir kez daha deneyin.");
-                return;
-              }
-              void queryClient.invalidateQueries({ queryKey: ["tenders"] });
-              void queryClient.invalidateQueries({ queryKey: ["panel"] });
-              toast.success("İhale geri alındı.");
-              router.push(`/tenders/${tenderId}`);
-            })();
-          },
+          onClick: () =>
+            restore.mutate(tenderId, { onSuccess: () => router.push(`/tenders/${tenderId}`) }),
         },
       });
       router.push("/tenders");
@@ -105,12 +92,12 @@ export function DeleteTenderDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <p className="text-sm text-ink-2">
-            {retentionDays} gün içinde geri alabilirsiniz. Bu sürenin sonunda veriler
+          <p className="text-ink-2">
+            {retentionDays} gün içinde İhalelerim sayfasının altından geri alabilirsiniz. Bu sürenin sonunda veriler
             dosyalarıyla birlikte <span className="font-medium text-ink-1">kalıcı olarak</span>{" "}
             silinir ve geri getirilemez.
           </p>
-          {remove.isError && <InlineError message={userMessage(remove.error)} />}
+          {remove.isError && <InlineError className="mt-3" message={userMessage(remove.error)} />}
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
@@ -118,8 +105,8 @@ export function DeleteTenderDialog({
               Vazgeç
             </Button>
           </DialogClose>
-          <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            {remove.isPending ? "Siliniyor…" : "Sil"}
+          <Button variant="danger" onClick={() => remove.mutate()} loading={remove.isPending}>
+            Sil
           </Button>
         </DialogFooter>
       </DialogContent>

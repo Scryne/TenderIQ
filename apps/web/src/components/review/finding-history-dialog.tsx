@@ -1,19 +1,17 @@
 "use client";
 
-/** Bulgu düzenleme geçmişi (Sprint 3.2, §4.3): AuditLog kayıtlarının dökümü. */
-
-import { History } from "lucide-react";
+/** Bulgu düzenleme geçmişi: AuditLog kayıtlarının dökümü. */
 
 import { InlineError } from "@/components/states";
 import { useFindingHistory } from "@/components/review/use-finding-review";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   COMPLIANCE_STATUS,
@@ -80,15 +78,11 @@ export function FindingHistoryDialog({
     <Dialog open={target !== null} onOpenChange={(open) => open || onClose()}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <History className="size-4 text-ink-3" strokeWidth={1.5} />
-            Düzenleme geçmişi
-          </DialogTitle>
+          <DialogTitle>Düzenleme geçmişi</DialogTitle>
           <DialogDescription className="line-clamp-2">{target?.title}</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-80">
-          <div className="flex flex-col gap-2 pr-3">
+        <DialogBody className="flex flex-col gap-2">
             {history.isPending && target !== null ? (
               <>
                 <Skeleton className="h-12 w-full" />
@@ -100,33 +94,31 @@ export function FindingHistoryDialog({
                 onRetry={() => void history.refetch()}
               />
             ) : (history.data?.length ?? 0) === 0 ? (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-ink-3">
-                Henüz inceleme kaydı yok — bulgu çıkarımdan geldiği hâliyle duruyor.
+              <p className="rounded-md bg-surface-2 p-4 text-ink-2">
+                Henüz inceleme kaydı yok; bulgu çıkarımdan geldiği hâliyle duruyor.
               </p>
             ) : (
               history.data?.map((entry) => {
                 const changes = (entry.meta?.changes ?? null) as Changes | null;
                 return (
-                  <div key={entry.id} className="rounded-sm border border-border px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-medium text-ink-1">
+                  <div key={entry.id} className="rounded-md bg-surface-2 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
                         {ACTION_LABELS[entry.action] ?? entry.action}
                       </span>
-                      <span className="font-mono text-[11px] text-ink-3">
+                      <span className="text-sm text-ink-2">
                         {formatDateTimeMedium(entry.created_at)}
                       </span>
                     </div>
                     {changes !== null && (
                       <ul className="mt-1.5 flex flex-col gap-0.5">
                         {Object.entries(changes).map(([field, change]) => (
-                          <li key={field} className="text-xs text-ink-2">
+                          <li key={field} className="break-words">
                             <span className="font-medium">
                               {FIELD_LABELS[field] ?? field}:
                             </span>{" "}
-                            <span className="text-ink-3 line-through">
-                              {valueLabel(change.from)}
-                            </span>{" "}
-                            → {valueLabel(change.to)}
+                            <del className="text-ink-2">{valueLabel(change.from)}</del>{" "}
+                            yerine <ins className="no-underline">{valueLabel(change.to)}</ins>
                           </li>
                         ))}
                       </ul>
@@ -135,8 +127,7 @@ export function FindingHistoryDialog({
                 );
               })
             )}
-          </div>
-        </ScrollArea>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

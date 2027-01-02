@@ -1,16 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Check, FileQuestion, FileText, X } from "lucide-react";
+import { ArrowLeft, FileQuestion, FileText, ScanText } from "lucide-react";
 import dynamic from "next/dynamic";
-import { use, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { use, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
-import { EvidenceQuote } from "@/components/evidence";
-import { FilterChip, ToggleChip } from "@/components/filters";
+import { SegmentBar } from "@/components/metric";
+import type { PdfMark } from "@/components/pdf/pdf-sheet";
+import { DecisionPanel } from "@/components/review/decision-panel";
 import { EditFindingDialog, type EditTarget } from "@/components/review/edit-finding-dialog";
-import { AnalysisNotice, useTenderAnalysis } from "@/components/tenders/analysis-notice";
 import { ExportDialog } from "@/components/review/export-dialog";
-import { FindingRow, ReviewProgress, type RailTone } from "@/components/review/finding-row";
 import {
   FindingCommentsDialog,
   type CommentsTarget,
@@ -19,13 +21,16 @@ import {
   FindingHistoryDialog,
   type HistoryTarget,
 } from "@/components/review/finding-history-dialog";
-import type { HighlightBox } from "@/components/review/pdf-viewer";
+import {
+  FindingQueue,
+  NO_FILTERS,
+  type QueueFilters,
+} from "@/components/review/finding-queue";
 import { useFindingReview } from "@/components/review/use-finding-review";
-import { FilterEmptyState, FindingListSkeleton, InlineError } from "@/components/states";
+import { EmptyState, InlineError } from "@/components/states";
+import { AnalysisNotice, useTenderAnalysis } from "@/components/tenders/analysis-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -34,133 +39,114 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { api } from "@/lib/api";
 import { userMessage } from "@/lib/errors";
-import { useCanWrite } from "@/lib/session";
 import {
   CATEGORY_LABELS,
   CATEGORY_TO_KIND,
   COMPLIANCE_STATUS,
   DELIVERABLE_KIND_LABELS,
   REQUIREMENT_KIND_LABELS,
-  REVIEW_STATUS,
-  RISK_CATEGORY_LABELS,
   RISK_SEVERITY,
   TIMELINE_KIND_LABELS,
   sourceBbox,
-  type AnyFinding,
-  type ComplianceFinding,
-  type DeliverableFinding,
   type FindingCategory,
-  type FindingSource,
-  type RequirementFinding,
-  type RiskFinding,
-  type TimelineFinding,
+  type FindingItem,
+  type ReviewAction,
 } from "@/lib/findings";
-import { cn } from "@/lib/utils";
+import { daysUntil, formatDeadline, formatNumber, parseDay } from "@/lib/format";
+import { useTenderOverviews } from "@/lib/overview";
+import { useCanWrite } from "@/lib/session";
+import { useDocumentPdf } from "@/lib/use-document-pdf";
+import { useNow } from "@/lib/use-now";
+import { CATEGORIES, useTenderFindings } from "@/lib/use-tender-findings";
 
-// PDF.js yalnız tarayıcıda yüklenir (worker + canvas); SSR grafiğine girmez.
-const PdfViewer = dynamic(() => import("@/components/review/pdf-viewer").then((m) => m.PdfViewer), {
+// PDF.js yalnız tarayıcıda yüklenir (worker + canvas).
+const PdfViewer = dynamic(() => import("@/components/pdf/pdf-viewer").then((m) => m.PdfViewer), {
   ssr: false,
-  loading: () => <Skeleton className="h-full w-full rounded-none" />,
+  loading: () => <DeskSkeleton />,
 });
 
-/** Sol listedeki seçim; sağ paneli (doküman + sayfa + vurgu) sürer. */
-type Selection = {
-  findingId: string;
-  documentId: string;
-  page: number;
-  bbox: HighlightBox | null;
-  quote: string;
-  section: string | null;
-  nonce: number;
+const KIND_LABELS: Record<FindingCategory, Record<string, string | { label: string }>> = {
+  requirements: REQUIREMENT_KIND_LABELS,
+  deliverables: DELIVERABLE_KIND_LABELS,
+  risks: RISK_SEVERITY,
+  timeline: TIMELINE_KIND_LABELS,
+  compliance: COMPLIANCE_STATUS,
 };
 
-function useTenderFindings(tenderId: string) {
-  const path = { params: { path: { tender_id: tenderId } } };
-
-  const requirements = useQuery({
-    queryKey: ["requirements", tenderId],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}/requirements", path);
-      if (error !== undefined) throw new Error("Gereksinimler yüklenemedi.");
-      return data;
-    },
-  });
-  const deliverables = useQuery({
-    queryKey: ["deliverables", tenderId],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}/deliverables", path);
-      if (error !== undefined) throw new Error("İstenen belgeler yüklenemedi.");
-      return data;
-    },
-  });
-  const risks = useQuery({
-    queryKey: ["risks", tenderId],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}/risks", path);
-      if (error !== undefined) throw new Error("Riskler yüklenemedi.");
-      return data;
-    },
-  });
-  const timeline = useQuery({
-    queryKey: ["timeline", tenderId],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}/timeline", path);
-      if (error !== undefined) throw new Error("Takvim yüklenemedi.");
-      return data;
-    },
-  });
-  const compliance = useQuery({
-    queryKey: ["compliance", tenderId],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}/compliance", path);
-      if (error !== undefined) throw new Error("Uygunluk sonuçları yüklenemedi.");
-      return data;
-    },
-  });
-
-  return { requirements, deliverables, risks, timeline, compliance };
+/** Türe göre süzgeç değeri: risk önemi, uygunluk durumu ya da bulgu türü. */
+function kindOf({ finding }: FindingItem): string {
+  if ("severity" in finding) return finding.severity;
+  if ("status" in finding) return finding.status;
+  return finding.kind;
 }
 
-const EMPTY_BY_CATEGORY: Record<FindingCategory, string> = {
-  requirements: "Bu filtreyle gereksinim yok.",
-  deliverables: "Bu filtreyle istenen belge yok.",
-  risks: "Bu filtreyle risk maddesi yok.",
-  timeline: "Bu filtreyle takvim öğesi yok.",
-  compliance: "Bu filtreyle uygunluk sonucu yok.",
-};
+function isCategory(value: string | null): value is FindingCategory {
+  return CATEGORIES.some((category) => category === value);
+}
+
+/** Açık dokümandaki bulguların sayfa işaretleri; reddedilenler çizilmez. */
+function useMarks(items: FindingItem[], documentId: string | undefined): PdfMark[] {
+  return useMemo(
+    () =>
+      items
+        .filter((item) => item.finding.document_id === documentId && item.status !== "rejected")
+        .map((item) => ({
+          id: item.id,
+          page: item.finding.source.page,
+          quote: item.finding.source.quote,
+          bbox: sourceBbox(item.finding.source),
+          risk: item.exposure,
+        })),
+    [items, documentId],
+  );
+}
+
+function DeskSkeleton() {
+  return (
+    <div className="h-full overflow-hidden px-6 pt-14">
+      <Skeleton className="mx-auto aspect-[595/842] w-full max-w-[860px]" />
+    </div>
+  );
+}
 
 export default function TenderReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: tenderId } = use(params);
-  const [category, setCategory] = useState<FindingCategory>("requirements");
-  const [mandatoryOnly, setMandatoryOnly] = useState(false);
-  const [kindFilter, setKindFilter] = useState<string>("all");
-  const [reviewFilter, setReviewFilter] = useState<string>("all");
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [viewerDocId, setViewerDocId] = useState<string | null>(null);
-  const [viewerPage, setViewerPage] = useState(1);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const search = useSearchParams();
+  const now = useNow();
+  const canWrite = useCanWrite();
+
+  const [filters, setFilters] = useState<QueueFilters>(() => {
+    const category = search.get("tur");
+    return { category: isCategory(category) ? category : "all", ...NO_FILTERS };
+  });
+  const [selectedId, setSelectedId] = useState<string | null>(() => search.get("bulgu"));
+  const [view, setView] = useState<{ documentId: string; page: number } | null>(null);
+  // Aynı bulguya yeniden tıklamak da işareti görünür alana getirir.
+  const [focusCount, setFocusCount] = useState(0);
+  const [checked, setChecked] = useState<Set<string> | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
   const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(null);
+  const deskRef = useRef<HTMLElement>(null);
 
   const { act, edit, bulk } = useFindingReview(tenderId);
-  const canWrite = useCanWrite();
   const analysis = useTenderAnalysis(tenderId);
+  const findings = useTenderFindings(tenderId);
+  const overview = useTenderOverviews().data?.find((item) => item.id === tenderId);
 
   const tender = useQuery({
     queryKey: ["tender", tenderId],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/tenders/{tender_id}", {
+      const { data, error, response } = await api.GET("/api/v1/tenders/{tender_id}", {
         params: { path: { tender_id: tenderId } },
       });
+      if (response.status === 404) return null;
       if (error !== undefined) throw new Error("İhale yüklenemedi.");
       return data;
     },
   });
-
   const documents = useQuery({
     queryKey: ["documents", tenderId],
     queryFn: async () => {
@@ -172,523 +158,386 @@ export default function TenderReviewPage({ params }: { params: Promise<{ id: str
     },
   });
 
-  const findings = useTenderFindings(tenderId);
-  const active = findings[category];
-
-  const documentById = useMemo(
-    () => new Map(documents.data?.map((d) => [d.id, d]) ?? []),
-    [documents.data],
+  const { items } = findings;
+  const rows = items.filter(
+    (item) =>
+      (filters.category === "all" || item.category === filters.category) &&
+      (filters.review === "all" || item.status === filters.review) &&
+      (filters.kind === "all" || kindOf(item) === filters.kind) &&
+      (!filters.mandatory || item.mandatory),
   );
-  const pdfDocuments = useMemo(
-    () =>
-      documents.data?.filter((d) => d.content_type === "application/pdf" && d.status === "uploaded") ??
-      [],
-    [documents.data],
+  // Seçim listede yoksa (ilk açılış, süzgeç) ilk bekleyen bulgu gelir.
+  const selected =
+    rows.find((item) => item.id === selectedId) ??
+    rows.find((item) => item.status === "pending") ??
+    rows[0] ??
+    null;
+  const decided = items.filter((item) => item.status !== "pending").length;
+
+  const pdfDocuments = (documents.data ?? []).filter(
+    (item) => item.content_type === "application/pdf" && item.status === "uploaded",
   );
+  const source = selected?.finding.source;
+  const shown =
+    view ??
+    (selected !== null && source !== undefined
+      ? { documentId: selected.finding.document_id, page: source.page }
+      : pdfDocuments[0] === undefined
+        ? null
+        : { documentId: pdfDocuments[0].id, page: 1 });
+  const shownDocument = documents.data?.find((item) => item.id === shown?.documentId);
+  const isPdf = pdfDocuments.some((item) => item.id === shown?.documentId);
+  const file = useDocumentPdf(shown?.documentId ?? null, isPdf);
 
-  const activeDocId = viewerDocId ?? pdfDocuments[0]?.id ?? null;
-  const activeDoc = activeDocId !== null ? documentById.get(activeDocId) : undefined;
-  const activeDocIsPdf = activeDoc?.content_type === "application/pdf";
+  const marks = useMarks(items, shown?.documentId);
 
-  const documentFile = useQuery({
-    queryKey: ["document-file", activeDocId],
-    enabled: activeDocId !== null && activeDocIsPdf === true,
-    staleTime: 30 * 60 * 1000, // imzalı URL 1 saat geçerli
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/documents/{document_id}/file", {
-        params: { path: { document_id: activeDocId ?? "" } },
-      });
-      if (error !== undefined) throw new Error("Önizleme bağlantısı alınamadı.");
-      return data;
-    },
-  });
+  function select(item: FindingItem) {
+    setSelectedId(item.id);
+    setView(null);
+    setFocusCount((count) => count + 1);
+  }
 
-  function selectFinding(finding: { id: string; document_id: string; source: FindingSource }) {
-    setSelection((previous) => ({
-      findingId: finding.id,
-      documentId: finding.document_id,
-      page: finding.source.page,
-      bbox: sourceBbox(finding.source),
-      quote: finding.source.quote,
-      section: finding.source.section ?? null,
-      nonce: (previous?.nonce ?? 0) + 1,
-    }));
-    const doc = documentById.get(finding.document_id);
-    if (doc?.content_type === "application/pdf") {
-      setViewerDocId(finding.document_id);
-      setViewerPage(finding.source.page);
+  /** Kuyruk dışından seçim (PDF işareti, aynı madde): süzgeç gizliyorsa kaldırılır. */
+  function jumpTo(id: string) {
+    const item = items.find((candidate) => candidate.id === id);
+    if (item === undefined) return;
+    if (!rows.some((row) => row.id === id)) changeFilters({ category: "all", ...NO_FILTERS });
+    select(item);
+  }
+
+  function changeFilters(next: QueueFilters) {
+    setFilters(next);
+    setView(null);
+    // Gizlenen bir bulgu görülmeden toplu karara girmesin.
+    setChecked((previous) => (previous === null ? null : new Set()));
+  }
+
+  function decide(item: FindingItem, action: ReviewAction) {
+    const index = rows.findIndex((row) => row.id === item.id);
+    const queue = [...rows.slice(index + 1), ...rows.slice(0, index)];
+    const next = queue.find((row) => row.status === "pending");
+    if (action !== "reset" && item.status === "pending" && next !== undefined) select(next);
+    act
+      .mutateAsync({ category: item.category, id: item.id, action })
+      .then(() => {
+        if (action === "reset") {
+          toast.success("Karar geri alındı.", { id: "karar" });
+          return;
+        }
+        toast.success(action === "approve" ? "Bulgu onaylandı." : "Bulgu reddedildi.", {
+          id: "karar",
+          action: {
+            label: "Geri al",
+            onClick: () => {
+              act.mutate({ category: item.category, id: item.id, action: "reset" });
+              setSelectedId(item.id);
+              setView(null);
+            },
+          },
+        });
+      })
+      // Hata bildirimi ve geri sarma mutasyonun kendisinde. Kullanıcı başka yere geçmediyse
+      // kararı kaydedilemeyen bulguya dönülür; yoksa hangisinin kaldığı belli olmaz.
+      .catch(() => setSelectedId((current) => (current === next?.id ? item.id : current)));
+  }
+
+  const index = selected === null ? -1 : rows.indexOf(selected);
+  const previous = rows[index - 1];
+  const following = rows[index + 1];
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, [role=dialog], [role=listbox], [role=menu]")) return;
+      const next = event.key === "j" ? following : event.key === "k" ? previous : undefined;
+      if (next !== undefined) select(next);
     }
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previous, following]);
 
-  function switchCategory(next: string) {
-    setCategory(next as FindingCategory);
-    setKindFilter("all");
-    setReviewFilter("all");
-    setMandatoryOnly(false);
-    setChecked(new Set());
-  }
-
-  function resetFilters() {
-    setKindFilter("all");
-    setReviewFilter("all");
-    setMandatoryOnly(false);
-  }
-
-  const counts: Record<FindingCategory, number | undefined> = {
-    requirements: findings.requirements.data?.length,
-    deliverables: findings.deliverables.data?.length,
-    risks: findings.risks.data?.length,
-    timeline: findings.timeline.data?.length,
-    compliance: findings.compliance.data?.length,
-  };
-
-  const highlight =
-    selection !== null && selection.documentId === activeDocId && selection.page === viewerPage
-      ? selection.bbox
-      : null;
-  const highlightKey =
-    highlight !== null && selection !== null ? `${selection.findingId}:${selection.nonce}` : null;
-  const selectedDocIsPdf =
-    selection !== null && documentById.get(selection.documentId)?.content_type === "application/pdf";
-
-  const kindOptions: { value: string; label: string }[] = useMemo(() => {
-    switch (category) {
-      case "requirements":
-        return Object.entries(REQUIREMENT_KIND_LABELS).map(([value, label]) => ({ value, label }));
-      case "deliverables":
-        return Object.entries(DELIVERABLE_KIND_LABELS).map(([value, label]) => ({ value, label }));
-      case "risks":
-        return Object.entries(RISK_SEVERITY).map(([value, meta]) => ({ value, label: meta.label }));
-      case "timeline":
-        return Object.entries(TIMELINE_KIND_LABELS).map(([value, label]) => ({ value, label }));
-      case "compliance":
-        return Object.entries(COMPLIANCE_STATUS).map(([value, meta]) => ({
-          value,
-          label: meta.label,
-        }));
-    }
-  }, [category]);
-
-  const showMandatoryFilter = category === "requirements" || category === "deliverables";
-  // `?? []` her render'da yeni dizi üretir ve aşağıdaki useMemo'yu boşuna
-  // tetiklerdi; kimlik sabitlenir.
-  const allRows: AnyFinding[] = useMemo(
-    () => (active.data ?? []) as AnyFinding[],
-    [active.data],
-  );
-
-  const filteredRows: AnyFinding[] = useMemo(() => {
-    const matchesReview = (finding: AnyFinding) =>
-      reviewFilter === "all" || finding.review?.status === reviewFilter;
-    const matchesKind = (finding: AnyFinding) => {
-      if (kindFilter === "all") return true;
-      if ("kind" in finding) return finding.kind === kindFilter;
-      if ("severity" in finding) return finding.severity === kindFilter;
-      if ("status" in finding) return finding.status === kindFilter;
-      return true;
-    };
-    const matchesMandatory = (finding: AnyFinding) =>
-      !mandatoryOnly || !("is_mandatory" in finding) || finding.is_mandatory;
-
-    return allRows.filter(
-      (row) => matchesReview(row) && matchesKind(row) && matchesMandatory(row),
-    );
-  }, [allRows, kindFilter, reviewFilter, mandatoryOnly]);
-
-  const decided = allRows.filter(
-    (row) => row.review !== undefined && row.review.status !== "pending",
-  ).length;
-
-  // Seçim yalnız GÖRÜNEN satırlara uygulanır: filtre değişince gizlenen bir bulgu,
-  // kullanıcı görmeden onaylanmamalı.
-  const selectedIds = filteredRows.filter((row) => checked.has(row.id)).map((row) => row.id);
-  const allVisibleChecked =
-    filteredRows.length > 0 && filteredRows.every((row) => checked.has(row.id));
-  const filtersDirty = kindFilter !== "all" || reviewFilter !== "all" || mandatoryOnly;
-
-  function toggleChecked(id: string, value: boolean) {
-    setChecked((previous) => {
-      const next = new Set(previous);
-      if (value) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  function bulkAct(action: "approve" | "reject") {
-    bulk.mutate({ category, ids: selectedIds, action }, { onSuccess: () => setChecked(new Set()) });
-  }
-
-  function rowFor(finding: AnyFinding, title: string, tags: ReactNode, railTone: RailTone) {
-    const kind = CATEGORY_TO_KIND[category];
+  if (tender.data === null) {
     return (
-      <FindingRow
-        key={finding.id}
-        title={title}
-        page={finding.source.page}
-        section={finding.source.section ?? null}
-        tags={tags}
-        railTone={railTone}
-        selected={selection?.findingId === finding.id}
-        onSelect={() => selectFinding(finding)}
-        // Sigorta: API bayat kod servis ederse review alanı gelmez — sayfa
-        // çökmesin, bulgu "onay bekliyor" görünsün.
-        reviewStatus={finding.review?.status ?? "pending"}
-        canWrite={canWrite}
-        checked={checked.has(finding.id)}
-        onCheckedChange={(value) => toggleChecked(finding.id, value)}
-        actions={{
-          onApprove: () => act.mutate({ category, id: finding.id, action: "approve" }),
-          onReject: () => act.mutate({ category, id: finding.id, action: "reject" }),
-          onReset: () => act.mutate({ category, id: finding.id, action: "reset" }),
-          onEdit: () => setEditTarget({ category, finding } as EditTarget),
-          onComments: () => setCommentsTarget({ kind, findingId: finding.id, title }),
-          onHistory: () => setHistoryTarget({ kind, findingId: finding.id, title }),
-        }}
+      <EmptyState
+        icon={FileQuestion}
+        title="İhale bulunamadı"
+        description="Bu ihale silinmiş ya da çalışma alanınıza ait değil. İhaleler listesinden devam edin."
+        action={
+          <Button asChild variant="raised">
+            <Link href="/tenders">İhalelerime dön</Link>
+          </Button>
+        }
+        className="m-4"
       />
     );
   }
 
-  function renderList(): ReactNode {
-    if (active.isPending) return <FindingListSkeleton />;
-    if (active.isError) {
-      return <InlineError message={userMessage(active.error)} onRetry={() => void active.refetch()} />;
-    }
-    if (allRows.length === 0) {
-      return (
-        <div className="rounded-lg border border-dashed border-border-strong px-6 py-12 text-center">
-          <FileQuestion aria-hidden className="mx-auto size-5 text-ink-3" strokeWidth={1.5} />
-          <p className="mt-3 text-sm font-medium text-ink-1">
-            {CATEGORY_LABELS[category]} bulgusu çıkarılmadı
-          </p>
-          <p className="mt-1 text-sm text-ink-2">
-            {category === "compliance"
-              ? "Uygunluk, belge işlenirken tanımlı olan yetkinlik profiline göre çıkarılır. Profili sonradan yazdıysanız belgeyi yeniden yükleyin."
-              : analysis.data?.complete === true
-                ? "Bu şartnamede bu türden bir madde bulunamadı."
-                : "İşlenen bölümlerde bu türden bir madde bulunamadı; analiz eksiksiz olmadığı için şartnameyi elle de kontrol edin."}
-          </p>
-        </div>
-      );
-    }
-    if (filteredRows.length === 0) {
-      return <FilterEmptyState onReset={resetFilters} />;
-    }
-
-    switch (category) {
-      case "requirements":
-        return (filteredRows as RequirementFinding[]).map((row) =>
-          rowFor(
-            row,
-            row.text,
-            <>
-              <Badge tone="outline">{REQUIREMENT_KIND_LABELS[row.kind] ?? row.kind}</Badge>
-              {row.is_mandatory && <Badge tone="warning">Zorunlu</Badge>}
-            </>,
-            row.is_mandatory ? "warning" : "ink",
-          ),
-        );
-      case "deliverables":
-        return (filteredRows as DeliverableFinding[]).map((row) =>
-          rowFor(
-            row,
-            row.name,
-            <>
-              <Badge tone="outline">{DELIVERABLE_KIND_LABELS[row.kind] ?? row.kind}</Badge>
-              {row.is_mandatory && <Badge tone="warning">Zorunlu</Badge>}
-            </>,
-            row.is_mandatory ? "warning" : "ink",
-          ),
-        );
-      case "risks":
-        return (filteredRows as RiskFinding[]).map((row) => {
-          const severity = RISK_SEVERITY[row.severity];
-          return rowFor(
-            row,
-            row.text,
-            <>
-              {severity !== undefined && (
-                <Badge tone={severity.tone} dot>
-                  {severity.label}
-                </Badge>
-              )}
-              <Badge tone="outline">{RISK_CATEGORY_LABELS[row.category] ?? row.category}</Badge>
-            </>,
-            row.severity === "high" ? "danger" : row.severity === "medium" ? "warning" : "ink",
-          );
-        });
-      case "timeline":
-        return (filteredRows as TimelineFinding[]).map((row) =>
-          rowFor(
-            row,
-            `${row.label}: ${row.value_text}`,
-            <Badge tone="outline">{TIMELINE_KIND_LABELS[row.kind] ?? row.kind}</Badge>,
-            "ink",
-          ),
-        );
-      case "compliance":
-        return (filteredRows as ComplianceFinding[]).map((row) => {
-          const status = COMPLIANCE_STATUS[row.status];
-          return rowFor(
-            row,
-            row.requirement_text,
-            status !== undefined ? (
-              <Badge tone={status.tone} dot>
-                {status.label}
-              </Badge>
-            ) : null,
-            row.status === "unmet" ? "danger" : row.status === "partial" ? "warning" : "success",
-          );
-        });
-    }
-  }
+  const deadline = overview?.deadline;
+  const due = deadline?.due_date == null ? null : parseDay(deadline.due_date);
+  const kindOptions =
+    filters.category === "all"
+      ? []
+      : Object.entries(KIND_LABELS[filters.category]).map(([value, option]) => ({
+          value,
+          label: typeof option === "string" ? option : option.label,
+        }));
+  const emptyText =
+    filters.category === "compliance"
+      ? "Uygunluk, belge işlenirken tanımlı olan yetkinlik profiline göre çıkarılır. Profili sonradan yazdıysanız belgeyi yeniden yükleyin."
+      : analysis.data?.complete === true
+        ? "Bu şartnamede bu türden bir madde bulunamadı."
+        : "İşlenen bölümlerde bu türden bir madde bulunamadı; analiz eksiksiz olmadığı için şartnameyi elle de kontrol edin.";
 
   return (
-    <div className="flex h-[calc(100vh-6.5rem)] min-h-[560px] flex-col">
-      {/* ── Başlık: ne inceliyorum + ne kadarı bitti + çıktı ─────────────── */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <h1 className="truncate font-display text-2xl font-semibold text-ink-1">
+    <>
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border px-4 py-3 lg:px-[22px]">
+        <Button asChild variant="secondary" size="icon" aria-label="İhaleye dön" title="İhaleye dön">
+          <Link href={`/tenders/${tenderId}`}>
+            <ArrowLeft aria-hidden />
+          </Link>
+        </Button>
+        <div className="min-w-0 flex-1 basis-48">
+          <h1 className="truncate text-xl font-medium" title={tender.data?.title}>
             {tender.data?.title ?? "İhale"}
           </h1>
-          <p className="mt-1 text-sm text-ink-2">
-            {canWrite
-              ? "Her bulguyu kaynağında doğrulayın: onaylayın, düzeltin ya da reddedin."
-              : "Bulguları kaynağıyla birlikte inceleyin. İzleyici rolü onaylayamaz ve düzeltemez."}
+          <p className="truncate text-sm text-ink-2">
+            {deadline == null
+              ? canWrite
+                ? "Her bulguyu kaynağında doğrulayın"
+                : "İzleyici rolü karar veremez"
+              : `${deadline.label}: ${deadline.value_text}`}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-4">
-          <ReviewProgress decided={decided} total={allRows.length} />
+        {due !== null && daysUntil(due, now) >= 0 && (
+          <Badge tone="brand" className="max-sm:hidden">
+            {formatDeadline(due, now)}
+          </Badge>
+        )}
+        <div className="flex items-center gap-3 max-sm:w-full">
+          {items.length > 0 && (
+            <div
+              role="progressbar"
+              aria-label="Karar verilen bulgular"
+              aria-valuemin={0}
+              aria-valuemax={items.length}
+              aria-valuenow={decided}
+              aria-valuetext={`${items.length} bulgudan ${decided} tanesine karar verildi`}
+              className="flex items-center gap-2.5 max-sm:flex-1"
+            >
+              <span className="text-sm whitespace-nowrap text-ink-2">
+                {formatNumber(decided)} / {formatNumber(items.length)} karar
+              </span>
+                <SegmentBar
+                  value={decided}
+                  max={items.length}
+                  segments={28}
+                  className="w-[170px] max-xl:w-24 max-sm:flex-1"
+                />
+            </div>
+          )}
           {canWrite && <ExportDialog tenderId={tenderId} />}
         </div>
-      </div>
+      </header>
 
-      <AnalysisNotice tenderId={tenderId} className="mb-4 shrink-0" />
-
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
-        {/* ── Sol bölme: bulgu listesi ───────────────────────────────────── */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface lg:col-span-5">
-          <div className="shrink-0 border-b border-border p-3">
-            <SegmentedControl
-              label="Bulgu kategorisi"
-              value={category}
-              onValueChange={switchCategory}
-              className="gap-3"
-              listClassName="w-full"
-              optionClassName="flex-1 gap-1 text-xs group-data-[variant=segment]/tabs-list:px-1.5"
-              options={(Object.keys(CATEGORY_LABELS) as FindingCategory[]).map((key) => ({
-                value: key,
-                label: (
-                  <>
-                    <span>{CATEGORY_LABELS[key]}</span>
-                    <span className="font-mono text-[10px] text-ink-3">{counts[key] ?? "·"}</span>
-                  </>
-                ),
-              }))}
-            />
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <FilterChip
-                label={category === "risks" ? "Tüm şiddetler" : "Tüm türler"}
-                value={kindFilter}
-                options={kindOptions}
-                onChange={setKindFilter}
-              />
-              <FilterChip
-                label="İnceleme: tümü"
-                value={reviewFilter}
-                options={Object.entries(REVIEW_STATUS).map(([value, meta]) => ({
-                  value,
-                  label: meta.label,
-                }))}
-                onChange={setReviewFilter}
-              />
-              {showMandatoryFilter && (
-                <ToggleChip
-                  label="Yalnız zorunlu"
-                  pressed={mandatoryOnly}
-                  onPressedChange={setMandatoryOnly}
+      <div className="grid min-h-0 flex-1 max-lg:flex max-lg:flex-col lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[330px_minmax(0,1fr)_340px] xl:grid-rows-1">
+        <FindingQueue
+          className="border-border max-lg:order-3 max-lg:border-t lg:row-span-2 xl:row-span-1"
+          items={items}
+          rows={rows}
+          filters={filters}
+          onFiltersChange={changeFilters}
+          kindOptions={kindOptions}
+          selectedId={selected?.id ?? null}
+          onSelect={(item) => {
+            select(item);
+            // Telefonda masa listenin üstündedir; seçilen kaynak görünür olmalı.
+            if (window.innerWidth < 1024) deskRef.current?.scrollIntoView({ block: "start" });
+          }}
+          checked={checked}
+          onCheckedChange={canWrite ? setChecked : undefined}
+          onBulk={(action) =>
+            bulk.mutate(
+              {
+                action,
+                items: rows
+                  .filter((row) => checked?.has(row.id))
+                  .map(({ category, id }) => ({ category, id })),
+              },
+              { onSuccess: () => setChecked(null) },
+            )
+          }
+          bulkPending={bulk.isPending}
+          pending={findings.isPending}
+          emptyText={emptyText}
+          unavailable={
+            filters.category === "all"
+              ? findings.failed.length > 0
+              : findings.failed.includes(filters.category)
+          }
+          notice={
+            <>
+              <AnalysisNotice tenderId={tenderId} className="mt-2" />
+              {findings.failed.length > 0 && (
+                <InlineError
+                  className="mt-2"
+                  message={`Yüklenemeyen tür: ${findings.failed.map((key) => CATEGORY_LABELS[key]).join(", ")}.`}
+                  onRetry={findings.retry}
                 />
               )}
-              {filtersDirty && (
-                <Button variant="ghost" size="sm" className="text-ink-3" onClick={resetFilters}>
-                  Sıfırla
-                </Button>
+            </>
+          }
+        />
+
+        <section
+          ref={deskRef}
+          aria-label="Şartname"
+          className="relative min-h-0 scroll-mt-2 bg-surface-3 max-lg:order-1 max-lg:h-[54dvh] max-lg:shrink-0"
+        >
+          {shownDocument !== undefined && (
+            <div className="pointer-events-none absolute inset-x-3.5 top-2.5 z-10 flex pr-36">
+              {pdfDocuments.length > 1 && isPdf ? (
+                <Select
+                  value={shownDocument.id}
+                  onValueChange={(documentId) => setView({ documentId, page: 1 })}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Görüntülenen doküman"
+                    className="pointer-events-auto min-w-0 rounded-full border-0 bg-overlay font-semibold shadow-md"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pdfDocuments.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.filename}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p
+                  title={shownDocument.filename}
+                  className="pointer-events-auto flex h-8 min-w-0 items-center gap-2 rounded-full bg-overlay px-3.5 text-sm font-semibold shadow-md"
+                >
+                  <FileText aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+                  <span className="truncate">{shownDocument.filename}</span>
+                </p>
               )}
             </div>
-
-            {/* Toplu seçim araç çubuğu YERİNDE değişir, yeni bar açılmaz (§9.3). */}
-            {selectedIds.length > 0 ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-sm bg-accent px-3 py-2">
-                <span className="text-sm font-medium text-ink-on-accent">
-                  {selectedIds.length} bulgu seçili
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => bulkAct("approve")}
-                    disabled={bulk.isPending}
-                  >
-                    <Check strokeWidth={2.5} /> Onayla
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    className="text-danger"
-                    onClick={() => bulkAct("reject")}
-                    disabled={bulk.isPending}
-                  >
-                    <X strokeWidth={2.5} /> Reddet
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="text-ink-on-accent hover:bg-white/10 hover:text-ink-on-accent"
-                    onClick={() => setChecked(new Set())}
-                  >
-                    Vazgeç
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              canWrite &&
-              filteredRows.length > 0 && (
-                <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-xs text-ink-3">
-                  <Checkbox
-                    checked={allVisibleChecked}
-                    onCheckedChange={(value) =>
-                      setChecked(value === true ? new Set(filteredRows.map((r) => r.id)) : new Set())
-                    }
-                  />
-                  Görünen {filteredRows.length} bulgunun tümünü seç
-                </label>
-              )
-            )}
-          </div>
-
-          <ScrollArea className="scroll-slim min-h-0 flex-1">
-            <div className="flex flex-col gap-2 p-3">{renderList()}</div>
-          </ScrollArea>
-
-          <div className="shrink-0 border-t border-border px-3 py-2">
-            <p className="text-xs text-ink-3">
-              {EMPTY_BY_CATEGORY[category].startsWith("Bu") && filteredRows.length > 0
-                ? `${filteredRows.length} / ${allRows.length} bulgu gösteriliyor`
-                : `${allRows.length} bulgu`}
-            </p>
-          </div>
-        </section>
-
-        {/* ── Sağ bölme: doküman tuvali ──────────────────────────────────── */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface lg:col-span-7">
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-            <FileText aria-hidden className="size-4 shrink-0 text-ink-3" strokeWidth={1.5} />
-            {pdfDocuments.length > 0 ? (
-              <Select
-                value={activeDocId ?? undefined}
-                onValueChange={(id) => {
-                  setViewerDocId(id);
-                  setViewerPage(1);
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  aria-label="Görüntülenen doküman"
-                  className="max-w-96 border-0 px-1 hover:bg-surface-2"
-                >
-                  <SelectValue placeholder="Doküman seçin" />
-                </SelectTrigger>
-                <SelectContent>
-                  {pdfDocuments.map((doc) => (
-                    <SelectItem key={doc.id} value={doc.id}>
-                      {doc.filename}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <span className="text-sm text-ink-3">
-                {documents.isPending
-                  ? "Dokümanlar yükleniyor…"
-                  : documents.isError
-                    ? "Doküman listesi alınamadı"
-                    : "Önizlenebilir PDF yok"}
-              </span>
-            )}
-          </div>
-
-          {documents.isError && (
-            <InlineError
-              className="m-4"
-              message={userMessage(documents.error)}
-              onRetry={() => void documents.refetch()}
-            />
           )}
-
-          {/* Konumsuz format (DOCX/XLSX): sayfa yok ama ALINTI var — kırmızı
-              çizgi gereği kaynak yine de gösterilir. */}
-          {selection !== null && (!selectedDocIsPdf || selection.bbox === null) && (
-            <div className="border-b border-border p-4">
-              <p className="mb-2.5 text-xs text-ink-3">
-                {selectedDocIsPdf
-                  ? "Maddenin sayfadaki konumu belirlenemedi. Şartnamedeki alıntı:"
-                  : "Bu doküman türünde sayfa görüntüsü yok. Şartnamedeki alıntı:"}
-              </p>
-              <EvidenceQuote
-                quote={selection.quote}
-                page={selection.page}
-                section={selection.section}
+          {documents.isError || file.isError ? (
+            <div className="grid h-full place-items-center p-6">
+              <InlineError
+                className="max-w-sm bg-surface"
+                message={userMessage(documents.error ?? file.error)}
+                onRetry={() => void (documents.isError ? documents.refetch() : file.refetch())}
               />
             </div>
-          )}
-
-          <div className={cn("min-h-0 flex-1", !activeDocIsPdf && "grid place-items-center")}>
-            {activeDocIsPdf === true && documentFile.data !== undefined ? (
-              <PdfViewer
-                fileUrl={documentFile.data.url}
-                page={viewerPage}
-                onPageChange={setViewerPage}
-                highlight={highlight}
-                highlightKey={highlightKey}
-              />
-            ) : activeDocIsPdf === true && documentFile.isPending ? (
-              <div className="h-full p-4">
-                <Skeleton className="h-full w-full" />
+          ) : isPdf && file.data !== undefined && shown !== null ? (
+            <PdfViewer
+              key={shown.documentId}
+              file={file.data}
+              page={shown.page}
+              onPageChange={(page) => setView({ documentId: shown.documentId, page })}
+              marks={marks}
+              selectedId={selected?.id ?? null}
+              focusKey={selected === null ? null : `${selected.id}:${focusCount}`}
+              onMarkClick={jumpTo}
+            />
+          ) : isPdf || documents.isPending || findings.isPending ? (
+            <DeskSkeleton />
+          ) : (
+            <div className="grid h-full place-items-center p-6 text-center">
+              <div className="max-w-[40ch]">
+                <ScanText aria-hidden className="mx-auto size-7 text-ink-2" strokeWidth={1.5} />
+                <p className="mt-3 text-lg font-semibold">
+                  {selected === null ? "Gösterilecek PDF yok" : "Bu doküman türünde sayfa görüntüsü yok"}
+                </p>
+                <p className="mt-1 text-ink-2">
+                  {selected === null
+                    ? "PDF şartname yüklediğinizde sayfaları burada açılır."
+                    : "Word ve Excel dosyalarında sayfa çizilemiyor. Maddenin şartnamedeki cümlesi karar bölümünde yazıyor."}
+                </p>
               </div>
-            ) : activeDocIsPdf === true && documentFile.isError ? (
-              <InlineError
-                className="m-4"
-                message={userMessage(documentFile.error)}
-                onRetry={() => void documentFile.refetch()}
-              />
-            ) : (
-              selection === null && (
-                <div className="px-6 py-10 text-center">
-                  <FileText aria-hidden className="mx-auto size-6 text-ink-3" strokeWidth={1.5} />
-                  <p className="mt-3 text-sm font-medium text-ink-1">Kaynak burada açılır</p>
-                  <p className="mt-1 max-w-[38ch] text-sm text-ink-2">
-                    Soldan bir bulgu seçin; dokümandaki tam yeri vurgulanır.
-                  </p>
-                </div>
-              )
-            )}
-          </div>
+            </div>
+          )}
         </section>
+
+        {selected !== null ? (
+          <DecisionPanel
+            key={selected.id}
+            className="min-h-0 overflow-y-auto border-border max-xl:border-t max-lg:order-2 max-lg:border-t-0 xl:border-l"
+            item={selected}
+            position={index + 1}
+            total={rows.length}
+            documentName={
+              (documents.data?.length ?? 0) > 1
+                ? (documents.data?.find((item) => item.id === selected.finding.document_id)
+                    ?.filename ?? null)
+                : null
+            }
+            siblings={items
+              .filter(
+                (item) =>
+                  item.id !== selected.id &&
+                  item.finding.source.element_id === selected.finding.source.element_id,
+              )
+              .slice(0, 6)}
+            canWrite={canWrite}
+            onAct={(action) => decide(selected, action)}
+            onEdit={() =>
+              setEditTarget({ category: selected.category, finding: selected.finding } as EditTarget)
+            }
+            onComments={() =>
+              setCommentsTarget({
+                kind: CATEGORY_TO_KIND[selected.category],
+                findingId: selected.id,
+                title: selected.title,
+              })
+            }
+            onHistory={() =>
+              setHistoryTarget({
+                kind: CATEGORY_TO_KIND[selected.category],
+                findingId: selected.id,
+                title: selected.title,
+              })
+            }
+            onSelect={(item) => jumpTo(item.id)}
+          />
+        ) : (
+          <section
+            aria-label="Karar"
+            className="p-[18px] max-xl:border-t max-xl:border-border max-lg:order-2 xl:border-l xl:border-border"
+          >
+            {findings.isPending ? (
+              <div className="flex flex-col gap-3.5" aria-busy>
+                <Skeleton className="h-6 w-24 rounded-full" />
+                <Skeleton className="h-16" />
+                <Skeleton className="h-28 rounded-[14px]" />
+              </div>
+            ) : (
+              <p className="text-ink-2">
+                Bir bulgu seçildiğinde şartnamedeki cümlesi ve karar düğmeleri burada görünür.
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       <EditFindingDialog
         target={editTarget}
         onClose={() => setEditTarget(null)}
         pending={edit.isPending}
-        // Pencere yalnız kayıt başarılıysa kapanır; hata hâlinde yazılan metin kalır.
+        // Pencere yalnız kayıt başarılıysa kapanır; hatada yazılan metin kalır.
         onSubmit={(variables) => edit.mutate(variables, { onSuccess: () => setEditTarget(null) })}
       />
       <FindingCommentsDialog
         target={commentsTarget}
         canWrite={canWrite}
-        onClose={() => setCommentsTarget(null)} />
+        onClose={() => setCommentsTarget(null)}
+      />
       <FindingHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} />
-    </div>
+    </>
   );
 }

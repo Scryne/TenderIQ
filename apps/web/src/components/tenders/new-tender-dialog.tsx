@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { InlineError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -24,11 +24,11 @@ import { api } from "@/lib/api";
 import { apiErrorMessage, userMessage } from "@/lib/errors";
 import { useCanWrite } from "@/lib/session";
 
-/** Yeni ihale projesi — DESIGN.md §8.6 form alanı + §8.7 modal sözleşmesi. */
+/** Yeni ihale projesi penceresi. `children` verilirse düğmenin yerine o açar. */
 export function NewTenderDialog({
-  variant = "primary",
+  children,
 }: {
-  variant?: "primary" | "secondary";
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -59,10 +59,12 @@ export function NewTenderDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant={variant}>
-          <Plus strokeWidth={2} />
-          Yeni ihale
-        </Button>
+        {children ?? (
+          <Button>
+            <Plus aria-hidden strokeWidth={2.2} />
+            Yeni ihale
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent size="sm">
         <form
@@ -88,12 +90,11 @@ export function NewTenderDialog({
               maxLength={200}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="2026/128764 — Bilgi işlem altyapı yenileme"
+              placeholder="2026/128764 Bilgi işlem altyapı yenileme"
               aria-describedby="tender-title-help"
             />
-            {/* Placeholder etiketin yerine geçmez, örnek verir (§8.6). */}
             <p id="tender-title-help" className="text-xs text-ink-3">
-              İhale kayıt numarası ve konusu — listede bu adla görünür.
+              İhale kayıt numarası ve konusu; listede bu adla görünür.
             </p>
             {create.isError && (
               <InlineError message={userMessage(create.error)} className="mt-2" />

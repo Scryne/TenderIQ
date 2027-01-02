@@ -7,14 +7,7 @@ import type * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/**
- * Modal — DESIGN.md §8.7.
- *
- * Genişlik sm 420 · md 560 · lg 720; yükseklik içerikten, maks 85vh sonra
- * iç kaydırma. Overlay `rgb(0 0 0 / .4)` + 2px blur. Açılış 220ms
- * `--ease-emphasis`, kapanış ×0.75 (§11.1). Focus trap, `Esc`, kapanışta
- * odak dönüşü — Radix'ten gelir, kaldırılmaz (§12).
- */
+/** Pencere: 420, 560 ya da 720 genişlik; uzun içerik kendi içinde kayar. Odak tuzağı Radix'ten gelir. */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
@@ -39,7 +32,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]",
+        "fixed inset-0 z-50 bg-[rgb(27_23_25/0.45)]",
         "data-[state=open]:animate-in data-[state=open]:fade-in-0",
         "data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
         className,
@@ -71,9 +64,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col",
-          "rounded-xl border border-border bg-overlay text-ink-1 shadow-lg outline-none",
-          "duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col",
+          "rounded-[18px] bg-overlay text-ink-1 shadow-lg outline-none",
+          "duration-200 ease-[var(--ease-emphasis)]",
           "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
           DIALOG_WIDTH[size],
@@ -90,7 +83,7 @@ function DialogContent({
               className="absolute top-4 right-4"
               aria-label="Kapat"
             >
-              <X strokeWidth={1.75} />
+              <X aria-hidden />
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -120,7 +113,7 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-/** Alt eylem çubuğu: sağa hizalı, `[İptal] [Onayla]` sırası (§8.7, LTR). */
+/** Alt eylem çubuğu: sağa hizalı, önce vazgeçme. */
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -141,7 +134,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-display text-lg leading-6 font-semibold text-ink-1", className)}
+      className={cn("text-xl font-semibold text-ink-1", className)}
       {...props}
     />
   );
@@ -154,7 +147,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("max-w-[68ch] text-sm text-ink-2", className)}
+      className={cn("max-w-[68ch] text-ink-2", className)}
       {...props}
     />
   );

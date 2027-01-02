@@ -56,8 +56,8 @@ ortak yazarlı). Yöntem, AI'ın hızını kalıcı sözleşmelerle dengelemek �
 
 - **Kurallar kodda, hafıza dosyada.** `CLAUDE.md` bağlayıcı kuralları, `docs/ops/DURUM.md` her
   oturumun tek giriş noktasını (kalıcı gerçekler, tuzaklar, doğrulanmamış varsayımlar) taşır.
-- **Tasarım sözleşmesi.** `DESIGN.md` brif, token sistemi ve "anti-slop" kurallarını tanımlar;
-  her UI görevi Playwright ile dört ekran genişliğinde görsel doğrulama döngüsünden geçer
+- **Tasarım sözleşmesi.** `DESIGN.md` ürünün görsel dilini ve kurallarını tanımlar;
+  her UI görevi tarayıcıda açık ve koyu temada, geniş ve dar ekranda gözle denetlenir
   (`scripts/shoot.mjs`, `.claude/commands/ui-*`).
 - **Ölçülebilir AI kalitesi.** Golden-set değerlendirmesi prompt/model değişiminde CI'ı bloke eder;
   grounding zorunluluğu ve şema reddi kodda sabittir.
@@ -128,6 +128,7 @@ Ayrıntı: [`GELISTIRME_PLANI.md`](GELISTIRME_PLANI.md) · operasyon gerçeği:
 |---|---|
 | ![Tanıtım sayfası](docs/screenshots/tanitim.webp) | ![Panel](docs/screenshots/panel.webp) |
 | ![İhale ve işleme hattı](docs/screenshots/ihale-analiz.webp) | ![İnceleme, koyu tema](docs/screenshots/inceleme-koyu.webp) |
+| ![Risk bulgusu ve kaynağı](docs/screenshots/inceleme-risk.webp) | ![Kullanım ve abonelik](docs/screenshots/kullanim.webp) |
 
 Ekranlardaki kurum ve ihale adları kurgusaldır.
 

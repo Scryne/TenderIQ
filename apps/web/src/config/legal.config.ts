@@ -113,7 +113,7 @@ export const SUB_PROCESSORS: SubProcessor[] = [
   },
 ];
 
-/** Ürün kararı olan, burada sabitlenen koşullar (§1B). Metinlerde tekrarlanmaz. */
+/** Ürün kararı olan, burada sabitlenen koşullar. Metinlerde tekrarlanmaz. */
 export const LEGAL_TERMS = {
   /** Cayma hakkı — mevzuat B2B'de zorunlu kılmasa da ticari olarak veriliyor. */
   withdrawalDays: 14,

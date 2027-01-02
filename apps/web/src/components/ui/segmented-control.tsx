@@ -6,27 +6,11 @@ import { tabsListVariants, tabsTriggerClassName } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 /**
- * Segment kontrolü — DESIGN.md §8.11.
+ * Süzgeç hapları: aynı veriyi farklı gösterir.
  *
- * ## Neden `Tabs` değil
- *
- * Sekme bir PANELİ açar; segment aynı veriyi farklı gösterir (§8.11 bunu açıkça
- * ayırıyor). Bu ayrım yalnız kavramsal değil: `Tabs`ı panel olmadan kullanmak
- * BOZUK ARIA üretiyordu. Radix her tetikleyiciye `role="tab"` ve
- * `aria-controls="radix-…-content-…"` yazıyor; panel hiç render edilmediği için
- * o kimlik DOM'da yok. Sonuç:
- *
- * - `aria-controls` var olmayan bir öğeye işaret ediyordu (Lighthouse
- *   `aria-valid-attr-value` — 2026-07-30'da `/tenders`te ölçüldü);
- * - ekran okuyucuya "sekme listesi" duyurulup açılacak panel bulunamıyordu,
- *   yani kullanıcıya yanlış bir zihinsel model veriliyordu.
- *
- * Burada semantik `aria-pressed` taşıyan bir düğme grubudur: filtre düğmeleri
- * için yerleşik ve doğru kalıp. Radio grubu yerine bu seçildi çünkü radio
- * semantiği ok tuşlarıyla gezinme sözleşmesi getirir (ve `Tab` ile öğeler arası
- * geçişi kapatır); düğme grubu klavyede zaten beklendiği gibi çalışır.
- *
- * Görünüm sekmeyle birebir aynı: sınıflar `tabs.tsx`ten gelir, kopyalanmaz.
+ * `Tabs` değildir: panel açmadığı için sekme rolü, var olmayan bir panele işaret
+ * eden `aria-controls` üretirdi. Burada `aria-pressed` taşıyan düğme grubudur;
+ * görünüm `tabs.tsx`ten gelir, kopyalanmaz.
  */
 export type SegmentedOption<T extends string> = {
   value: T;

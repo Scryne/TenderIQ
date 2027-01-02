@@ -1,179 +1,158 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { useEffect, useRef, useState } from "react";
+import { Document, Thumbnail } from "react-pdf";
 
+import { PdfSheet, type PdfMark } from "@/components/pdf/pdf-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
-// pdfjs-dist, react-pdf'in sabitlediği sürümle birebir aynı pin'lenir
-// (package.json); worker/API sürüm uyuşmazlığı çalışma anında hata üretir.
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url,
-).toString();
+const MAX_WIDTH = 860;
+const THUMBS = 7;
 
-export type HighlightBox = { x0: number; y0: number; x1: number; y1: number };
-
-/** Vurgu kutusu bbox'tan biraz taşar — satır kenarları kırpılmasın (nokta cinsi). */
-const HIGHLIGHT_PADDING_PT = 3;
+/** Görünen küçük resim aralığı: geçerli sayfa ortada, toplam en çok yedi. */
+function thumbWindow(page: number, total: number): number[] {
+  const count = Math.min(THUMBS, total);
+  const start = Math.max(1, Math.min(page - Math.floor(count / 2), total - count + 1));
+  return Array.from({ length: count }, (_, index) => start + index);
+}
 
 /**
- * PDF önizleme + kaynak vurgusu (Sprint 3.1, skill: document-preview-highlight).
- *
- * Performans: yüzlerce sayfalık şartnamede tüm sayfalar değil, YALNIZ aktif
- * sayfa render edilir; bulguya tıklamak sayfayı değiştirir. bbox nokta (pt)
- * cinsinden TOPLEFT origin'dir (ParsedElement sözleşmesi); PDF.js'in scale-1
- * viewport'u da pt olduğundan ölçek = renderGenişliği / viewportGenişliği.
- *
- * Dosya, imzalı URL'den TEK bir yalın GET ile indirilir (özel başlık yok →
- * CORS preflight yok; R2 kuralı yalnız PUT/GET/HEAD + content-type açar).
+ * Şartname önizlemesi. Yüzlerce sayfalık dosyada yalnız geçerli sayfa çizilir;
+ * sayfadaki bütün bulgular işaretlidir, seçili olan bordo.
  */
 export function PdfViewer({
-  fileUrl,
+  file,
   page,
   onPageChange,
-  highlight,
-  highlightKey,
+  marks,
+  selectedId,
+  focusKey,
+  onMarkClick,
 }: {
-  fileUrl: string;
+  file: Blob;
   page: number;
   onPageChange: (page: number) => void;
-  highlight: HighlightBox | null;
-  /** Aynı kutuya yeniden tıklanınca da kaydırmayı tetikler. */
-  highlightKey: string | null;
+  marks: PdfMark[];
+  selectedId: string | null;
+  focusKey: string | null;
+  onMarkClick: (id: string) => void;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const highlightRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState<number | null>(null);
-  const [numPages, setNumPages] = useState<number | null>(null);
-  const [pageViewport, setPageViewport] = useState<{ width: number; height: number } | null>(null);
-
-  // İmzalı URL'in içeriği bir kez indirilir; PDF.js'e blob URL verilir (Range
-  // isteği yok → CORS başlık kısıtına takılmaz). URL değişince eskisi bırakılır.
-  const file = useQuery({
-    queryKey: ["pdf-blob", fileUrl],
-    staleTime: Infinity,
-    queryFn: async () => {
-      const response = await fetch(fileUrl);
-      if (!response.ok) throw new Error("Doküman indirilemedi.");
-      return response.blob();
-    },
-  });
-  const objectUrl = useMemo(
-    () => (file.data !== undefined ? URL.createObjectURL(file.data) : null),
-    [file.data],
-  );
-  useEffect(() => {
-    return () => {
-      if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
-    };
-  }, [objectUrl]);
+  const deskRef = useRef<HTMLDivElement>(null);
+  const [deskWidth, setDeskWidth] = useState<number | null>(null);
+  const [pageCount, setPageCount] = useState<number | null>(null);
 
   useEffect(() => {
-    const element = containerRef.current;
-    if (element === null) return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (width !== undefined && width > 0) setContainerWidth(width);
+    const desk = deskRef.current;
+    if (desk === null) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setDeskWidth(Math.floor(entry.contentRect.width));
     });
-    observer.observe(element);
+    observer.observe(desk);
     return () => observer.disconnect();
   }, []);
 
-  // Yeni vurgu geldiğinde kutu görünür alana getirilir.
-  useEffect(() => {
-    if (highlightKey === null) return;
-    const id = requestAnimationFrame(() => {
-      highlightRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [highlightKey, pageViewport]);
+  // Elle çevrilen sayfa baştan başlar; bulgu seçimi kendi yerine kaydırır.
+  function turnTo(next: number) {
+    onPageChange(next);
+    deskRef.current?.scrollTo({ top: 0 });
+  }
 
-  const renderWidth = containerWidth !== null ? Math.max(containerWidth - 2, 200) : undefined;
-  const scale =
-    pageViewport !== null && renderWidth !== undefined ? renderWidth / pageViewport.width : null;
-
-  const overlay =
-    highlight !== null && scale !== null ? (
-      <div
-        ref={highlightRef}
-        aria-hidden
-        className="pointer-events-none absolute rounded-[3px] border-[1.5px] border-evidence-edge bg-evidence-strong"
-        style={{
-          left: (highlight.x0 - HIGHLIGHT_PADDING_PT) * scale,
-          top: (highlight.y0 - HIGHLIGHT_PADDING_PT) * scale,
-          width: (highlight.x1 - highlight.x0 + 2 * HIGHLIGHT_PADDING_PT) * scale,
-          height: (highlight.y1 - highlight.y0 + 2 * HIGHLIGHT_PADDING_PT) * scale,
-        }}
-      />
-    ) : null;
+  const skeleton = <Skeleton className="mx-auto aspect-[595/842] w-full max-w-[860px]" />;
+  const current = pageCount === null ? page : Math.min(page, pageCount);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center justify-center gap-2 border-b border-border bg-surface px-3">
+    <div className="relative flex h-full min-h-0 flex-col">
+      <div className="absolute top-2.5 right-3.5 z-10 flex items-center gap-0.5 rounded-full bg-overlay p-0.5 shadow-md">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label="Önceki sayfa"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          disabled={current <= 1}
+          onClick={() => turnTo(current - 1)}
         >
-          <ChevronLeft strokeWidth={1.75} />
+          <ChevronLeft />
         </Button>
-        <span className="min-w-16 text-center font-mono text-xs text-ink-2">
-          {page} / {numPages ?? "—"}
+        <span aria-live="polite" className="min-w-12 text-center text-sm font-semibold">
+          <span className="sr-only">Sayfa </span>
+          {current} / {pageCount ?? "…"}
         </span>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label="Sonraki sayfa"
-          disabled={numPages === null || page >= numPages}
-          onClick={() => onPageChange(page + 1)}
+          disabled={pageCount === null || current >= pageCount}
+          onClick={() => turnTo(current + 1)}
         >
-          <ChevronRight strokeWidth={1.75} />
+          <ChevronRight />
         </Button>
       </div>
 
-      <div ref={containerRef} className="scroll-slim min-h-0 flex-1 overflow-auto bg-surface-2">
-        {file.isPending && (
-          <div className="p-4">
-            <Skeleton className="h-[70vh] w-full" />
-          </div>
-        )}
-        {file.isError && (
-          <p className="p-6 text-sm text-danger">
-            Doküman indirilemedi. Sayfayı yenileyip yeniden deneyin.
-          </p>
-        )}
-        {objectUrl !== null && (
-          <Document
-            file={objectUrl}
-            onLoadSuccess={(pdf) => setNumPages(pdf.numPages)}
-            loading={
-              <div className="p-4">
-                <Skeleton className="h-[70vh] w-full" />
-              </div>
-            }
-            error={<p className="p-6 text-sm text-danger">PDF görüntülenemedi.</p>}
-          >
-            <div className="relative mx-auto my-4 w-fit bg-surface shadow-md">
-              <Page
-                pageNumber={page}
-                width={renderWidth}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-                onLoadSuccess={(loadedPage) => {
-                  const viewport = loadedPage.getViewport({ scale: 1 });
-                  setPageViewport({ width: viewport.width, height: viewport.height });
-                }}
-              />
-              {overlay}
-            </div>
-          </Document>
-        )}
+      <div
+        ref={deskRef}
+        data-pdf-desk
+        tabIndex={0}
+        role="region"
+        aria-label="Şartname sayfası"
+        className="min-h-0 flex-1 scroll-slim overflow-auto px-3 pt-14 pb-24 -outline-offset-2 sm:px-6"
+      >
+        <Document
+          file={file}
+          onLoadSuccess={(pdf) => setPageCount(pdf.numPages)}
+          loading={skeleton}
+          error={
+            <p role="alert" className="mx-auto max-w-sm rounded-md bg-surface p-4 text-center">
+              PDF görüntülenemedi. Dosya bozuk ya da şifreli olabilir.
+            </p>
+          }
+        >
+          {deskWidth !== null && (
+            <PdfSheet
+              pageNumber={current}
+              width={Math.min(deskWidth, MAX_WIDTH)}
+              marks={marks}
+              selectedId={selectedId}
+              focusKey={focusKey}
+              onMarkClick={onMarkClick}
+              className="mx-auto shadow-md"
+            />
+          )}
+          {pageCount !== null && pageCount > 1 && (
+            <nav
+              aria-label="Sayfa küçük resimleri"
+              className="absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 gap-1.5 rounded-[14px] bg-overlay p-1.5 shadow-md sm:flex"
+            >
+              {thumbWindow(current, pageCount).map((number) => (
+                <div
+                  key={number}
+                  className={cn(
+                    "relative h-[50px] w-[38px] overflow-hidden rounded-[6px] bg-white ring-1 ring-border",
+                    number === current && "ring-2 ring-brand",
+                  )}
+                >
+                  <div inert>
+                    <Thumbnail pageNumber={number} width={38} loading="" />
+                  </div>
+                  <span
+                    aria-hidden
+                    className="absolute right-0.5 bottom-0.5 rounded-[3px] bg-paper px-1 text-[11px] leading-[15px] font-bold text-paper-ink"
+                  >
+                    {number}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Sayfa ${number}`}
+                    aria-current={number === current ? "true" : undefined}
+                    onClick={() => turnTo(number)}
+                    className="absolute inset-0 rounded-[6px]"
+                  />
+                </div>
+              ))}
+            </nav>
+          )}
+        </Document>
       </div>
     </div>
   );

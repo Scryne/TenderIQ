@@ -113,13 +113,13 @@ function AcceptInvitation() {
 
   return (
     <AuthNotice title="Organizasyona katıl">
-      <div className="flex items-start gap-3 rounded-sm border border-border bg-surface-2 p-3.5">
+      <div className="flex items-start gap-3 rounded-md bg-surface-2 p-3.5">
         <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface">
           <Building2 aria-hidden className="size-4 text-ink-2" strokeWidth={1.75} />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink-1">{preview.data.organization_name}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+          <p className="font-semibold text-ink-1">{preview.data.organization_name}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-2">
             <Badge tone="neutral">{ROLE_LABELS[preview.data.role] ?? preview.data.role}</Badge>
             <span className="truncate">{preview.data.email}</span>
           </p>
@@ -153,8 +153,8 @@ function AcceptInvitation() {
                 placeholder="Ayşe Kaya"
                 aria-describedby="full-name-help"
               />
-              <p id="full-name-help" className="text-xs text-ink-3">
-                İsteğe bağlı — yorumlarda ve inceleme geçmişinde bu ad görünür.
+              <p id="full-name-help" className="text-sm text-ink-2">
+                İsteğe bağlı; yorumlarda ve inceleme geçmişinde bu ad görünür.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -171,7 +171,7 @@ function AcceptInvitation() {
                 onChange={(event) => setPassword(event.target.value)}
                 aria-describedby="password-help"
               />
-              <p id="password-help" className="text-xs text-ink-3">
+              <p id="password-help" className="text-sm text-ink-2">
                 En az 8 karakter olmalı.
               </p>
             </div>

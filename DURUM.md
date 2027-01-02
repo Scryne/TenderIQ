@@ -2,11 +2,25 @@
 
 > Envanter, sertifika değil. Ayrıntılı operasyon gerçeği ve tuzaklar: `docs/ops/DURUM.md`.
 
-**Ölçüm tarihi:** 2026-12-31 (kod denetimi; önceki 2026-11-25)
+**Ölçüm tarihi:** 2027-01-02 (arayüz ve kapanış; önceki 2026-12-31)
 
 **Yayına hazır karnesi (2026-11-25):** Kod ✅ · Ürün ✅ (CI'da E2E tarayıcı akışları + Lighthouse yeşil; analiz hattı 11-14'te
-arayüzden uçtan uca) · Ön yüz ✅ (vitrin: siniyor) · Belge ✅ · Kapı ✅ · Dış: şirket bilgisi, iyzico, Resend alan adı,
+arayüzden uçtan uca) · Ön yüz ✅ · Belge ✅ · Kapı ✅ · Dış: şirket bilgisi, iyzico, Resend alan adı,
 hukuki metinler. Bundan sonra bulunan "v2 fikirleri"ne girer.
+
+## 2027-01-02: arayüz baştan
+
+- Bütün sayfalar yeniden çizildi; işlevlerin hepsi duruyor (`docs/arayuz-islev-envanteri.md`), görünüm kuralları `DESIGN.md`'de.
+- **Eklenen ekranlar:** tek belge silme, silinen ihaleyi sonradan geri alma, uygulanamamış ödeme olayları.
+  `GET /tenders/overview` ve `GET /tenders/deleted` uçları.
+- **Arıza davranışı:** sunucu 500 verdiğinde ya da bağlantı koptuğunda her okuma ekranı ve 11 yazma işlemi denendi. Düzelenler:
+  yüklenemeyen bulgu türü "bulgu çıkarılmadı" diye görünüyordu; kaydedilemeyen karardan sonra ekran sıradaki bulguya
+  geçiyordu; yüklenirken düğmelerin adı ekran okuyucudan kayboluyordu; Türkçe yazı tipi hiç yüklenmiyordu.
+- **İşçi imajı:** `rapidocr`'ın çektiği `opencv-python` için `libgl1`, `libglib2.0-0`, `libxcb1` eklendi; CI artık imajın içinde
+  ayrıştırma ve OCR yığınını açıyor.
+- **Ölçüm:** 489 birim + 233 entegrasyon testi, 53 E2E; axe 76 taramada (her sayfa, iki tema, iki genişlik) 0 ihlal; ruff, mypy,
+  eslint, tsc, `next build`, OpenAPI sözleşmesi, golden-set; `pnpm audit` 0.
+- **Açık (dışa bağlı):** aşağıdaki 12-31 listesi aynen geçerli (Pillow CVE-2026-137940 yamasız; CI'daki bağımlılık denetimi kırmızı).
 
 ## 2026-12-31: kod denetimi
 

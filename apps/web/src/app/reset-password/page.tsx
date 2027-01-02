@@ -39,13 +39,13 @@ function ResetPassword() {
   if (submit.isSuccess) {
     return (
       <AuthLayout title="Parolanız güncellendi">
-        <div className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
+        <div className="flex items-start gap-3 rounded-md bg-success-weak p-4">
           <CheckCircle2
             aria-hidden
             className="mt-0.5 size-4 shrink-0 text-success"
             strokeWidth={1.75}
           />
-          <p className="text-sm text-ink-2">Giriş sayfasına yönlendiriliyorsunuz…</p>
+          <p className="text-ink-1">Giriş sayfasına yönlendiriliyorsunuz…</p>
         </div>
       </AuthLayout>
     );
@@ -88,7 +88,7 @@ function ResetPassword() {
             aria-describedby="password-help"
             aria-invalid={submit.isError || undefined}
           />
-          <p id="password-help" className="text-xs text-ink-3">
+          <p id="password-help" className="text-sm text-ink-2">
             En az 8 karakter olmalı.
           </p>
         </div>

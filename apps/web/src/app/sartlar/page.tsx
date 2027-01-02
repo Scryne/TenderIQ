@@ -274,7 +274,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Kullanım şartları"
-      intro="TenderIQ'yu kullanarak bu koşulları kabul etmiş olursunuz. Metin, hizmetin ne yaptığını ve ne yapmadığını açıkça yazar — özellikle yapay zekâ çıktısının hukuki niteliği konusunda."
+      intro="TenderIQ'yu kullanarak bu koşulları kabul etmiş olursunuz. Metin, hizmetin ne yaptığını ve ne yapmadığını açıkça yazar; özellikle yapay zekâ çıktısının hukuki niteliği konusunda."
       sections={SECTIONS}
     />
   );

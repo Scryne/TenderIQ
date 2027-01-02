@@ -1,42 +1,19 @@
-import {
-  AlertTriangle,
-  ArrowRight,
-  CalendarClock,
-  Check,
-  ClipboardCheck,
-  ListChecks,
-  ShieldCheck,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
-import { BrandLockup, BrandMark } from "@/components/auth/auth-layout";
-import { EvidenceRail, SourceRef } from "@/components/evidence";
-import { LEGAL_LINKS } from "@/components/marketing/legal-shell";
+import { EvidenceDemo } from "@/components/marketing/evidence-demo";
+import { SiteFooter, SiteHeader } from "@/components/marketing/site-chrome";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { salesMailto } from "@/lib/sales";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "TenderIQ · Kaynağa bağlı ihale ve şartname analizi",
+  title: { absolute: "TenderIQ · Kaynağa bağlı ihale ve şartname analizi" },
   description:
-    "Yüzlerce sayfalık Türkçe ihale ve RFP dokümanını dakikalar içinde analiz edin. " +
-    "Gereksinim, risk, teslim belgesi ve uygunluk boşlukları. Her bulgu kaynağına kadar izlenebilir.",
+    "Türkçe ihale şartnamelerini okur; gereksinim, risk, belge, takvim ve uygunluk bulgularını sayfası ve maddesiyle çıkarır. Kararı siz verirsiniz.",
 };
-
-/* ═══════════════════════════════════════════════════════════════════════════
- * LANDING — Yön A "Mürekkep"
- *
- * Sayfanın tek işi: "bu ürün bulgusunu kanıtlıyor mu?" sorusunu 5 saniyede
- * cevaplamak. Bu yüzden hero'nun sağ yarısı bir illüstrasyon değil, ürünün
- * gerçek bulgu satırıdır — kaynak koordinatı ve kanıt şeridiyle.
- *
- * §13 uyumu: gradient yok, glow yok, kromatik marka rengi yok, uppercase buton
- * yok, "3 sütunlu jenerik özellik kartı" ızgarası yok. Tek doygun renkler
- * semantik durumlar ve kanıt vurgusu.
- * ═══════════════════════════════════════════════════════════════════════════ */
 
 const NAV_LINKS = [
   { href: "#kanit", label: "Kanıt" },
@@ -46,14 +23,15 @@ const NAV_LINKS = [
   { href: "#guvenlik", label: "Güvenlik" },
 ] as const;
 
+const WRAP = "mx-auto w-full max-w-[1320px] px-4 sm:px-6";
+
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink-1">
-      <SiteHeader />
-      <main className="flex-1">
+    <div className="flex min-h-dvh flex-col bg-canvas">
+      <SiteHeader links={NAV_LINKS} />
+      <main id="icerik" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
-        <TerminologyStrip />
-        <CitationShowcase />
+        <Report />
         <Capabilities />
         <HowItWorks />
         <Pricing />
@@ -65,535 +43,232 @@ export default function HomePage() {
   );
 }
 
-/* ------------------------------ Header ------------------------------ */
-
-function SiteHeader() {
-  return (
-    <header className="sticky top-0 z-50 border-b border-border bg-canvas/90 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5">
-        <BrandLockup />
-
-        <nav className="hidden items-center gap-0.5 md:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="rounded-sm px-2.5 py-2 text-sm text-ink-2 transition-colors duration-[120ms] hover:bg-hover hover:text-ink-1"
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}
-          >
-            Giriş yap
-          </Link>
-          <Link href="/register" className={cn(buttonVariants({ size: "sm" }))}>
-            Ücretsiz başla
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-/* ------------------------------- Hero ------------------------------- */
-
 function Hero() {
   return (
-    <section className="relative overflow-hidden border-b border-border">
-      {/* Kâğıt kılavuz çizgileri — dekoratif gradyan değil, hairline ızgara. */}
-      <div
-        aria-hidden
-        className="bg-rule pointer-events-none absolute inset-0 opacity-70 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
-      />
-
-      <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 py-20 lg:grid-cols-[1.05fr_0.95fr] lg:py-28">
-        <div className="animate-rise">
-          <span className="inline-flex items-center gap-2 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink-2">
-            <span aria-hidden className="animate-live size-1.5 rounded-full bg-success" />
-            Kapalı beta · Türkçe kamu ihaleleri
-          </span>
-
-          <h1 className="mt-5 font-display text-4xl leading-[1.06] font-semibold tracking-tight text-balance text-ink-1 sm:text-5xl">
-            Şartnamedeki her maddeyi{" "}
-            <span className="relative whitespace-nowrap">
-              <span className="relative z-10">kanıtıyla</span>
-              {/* Fosforlu kalem metnin ÜSTÜNE biner, altına çizilmez: ölçüler
-                  em cinsinden verilir ki 4xl/5xl kırılımlarında kaymasın. */}
-              <span
-                aria-hidden
-                className="absolute inset-x-[-0.08em] bottom-[0.14em] z-0 h-[0.42em] bg-evidence"
-              />
-            </span>{" "}
-            görün.
-          </h1>
-
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-ink-2">
+    <section className={cn(WRAP, "pt-8 pb-16 lg:pt-6 lg:pb-24")}>
+      <div className="grid items-end gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <h1 className="animate-rise text-4xl font-medium text-balance sm:text-5xl">
+          Şartnamedeki her maddeyi kanıtıyla görün.
+        </h1>
+        <div className="animate-rise [animation-delay:80ms]">
+          <p className="max-w-[56ch] text-lg text-ink-2">
             TenderIQ yüzlerce sayfalık ihale dosyasını okur; gereksinimleri, riskleri, istenen
-            belgeleri ve uygunluk boşluklarını çıkarır. Her bulgu, dokümandaki tam sayfa ve maddeye
-            bağlıdır. Gerekçesini göremediğiniz bir sonuç göstermez.
+            belgeleri ve tarihleri çıkarır. Her bulgu şartnamedeki sayfasına ve maddesine bağlıdır.
           </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link href="/register" className={cn(buttonVariants({ size: "lg" }))}>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <Link href="/register" className={buttonVariants({ size: "lg" })}>
               Ücretsiz başla
-              <ArrowRight strokeWidth={2} />
+              <ArrowRight aria-hidden />
             </Link>
-            <a
-              href="#kanit"
-              className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
-            >
-              Kanıtı gör
+            <a href="#kanit" className={buttonVariants({ variant: "raised", size: "lg" })}>
+              Örneği deneyin
             </a>
           </div>
-
-          <p className="mt-5 text-sm text-ink-3">
-            Kredi kartı istenmez · Ücretsiz planda ayda 3 doküman · KVKK-uyumlu
+          <p className="mt-3 text-sm text-ink-2">
+            Ücretsiz planda ayda 3 doküman. Kredi kartı istenmez.
           </p>
         </div>
+      </div>
+      <div id="kanit" className="animate-rise mt-9 lg:mt-7 scroll-mt-20 [animation-delay:160ms]">
+        <EvidenceDemo />
+      </div>
+      <p className="mt-4 text-ink-2">
+        Örnek metindir; düğmeler çalışır. Uygulamada ortadaki sayfa, yüklediğiniz PDF&apos;in
+        kendisidir.
+      </p>
+    </section>
+  );
+}
 
-        {/* Ürünün gerçek bulgu satırı — illüstrasyon değil. */}
-        <div className="animate-rise [animation-delay:120ms]">
-          <FindingPreview />
+const REPORT_ROWS = [
+  { text: "Geçici teminat, teklif bedelinin en az %3'ü", place: "s. 24, 7.3.1", decision: "Onaylandı", tone: "success" },
+  { text: "Teminat süresi teklif geçerliliğini kapsamıyor", place: "s. 24, 7.3.2", decision: "Onaylandı", tone: "success" },
+  { text: "TS EN ISO/IEC 27001 belgesi zorunlu", place: "s. 9, 7.2.3", decision: "Düzeltildi", tone: "info" },
+  { text: "Günlük binde 3 gecikme cezası", place: "s. 42, 46.1", decision: "Onaylandı", tone: "success" },
+] as const;
+
+function Report() {
+  return (
+    <section className={cn(WRAP, "pb-20 lg:pb-28")}>
+      <div className="grid items-center gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <div>
+          <h2 className="text-3xl font-medium sm:text-4xl">
+            “Bunu nereden çıkardın?” sorusunun cevabı hep yanında
+          </h2>
+          <p className="mt-4 max-w-[56ch] text-lg text-ink-2">
+            Karar verdiğiniz bulgular Word raporuna ve Excel kontrol listesine kaynağıyla birlikte
+            girer. Kim, ne zaman, hangi kararı verdi saklanır; her karar geri alınabilir.
+          </p>
+          <p className="mt-4 max-w-[56ch] text-ink-2">
+            Kamu ihale diliyle çalışır: idari ve teknik şartname, sözleşme tasarısı, zeyilname,
+            yeterlik kriterleri.
+          </p>
+        </div>
+        <div className="rounded-[4px] bg-paper px-5 py-7 text-paper-ink shadow-lg sm:px-9">
+          <p className="text-xl font-bold">İhale inceleme raporu</p>
+          <p className="mt-0.5 text-sm text-paper-ink-2">Örnek rapor, yönetici özeti sonrası ilk tablo</p>
+          <ul className="mt-5 border-t-2 border-paper-ink">
+            {REPORT_ROWS.map((row) => (
+              <li
+                key={row.text}
+                className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 border-b border-paper-line py-3 sm:grid-cols-[minmax(0,1fr)_110px_90px]"
+              >
+                <span className="font-medium max-sm:col-span-2">{row.text}</span>
+                <span className="text-paper-ink-2">{row.place}</span>
+                <span className="font-semibold">{row.decision}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-sm text-paper-ink-2">
+            Kaynağına bağlanamayan bulgu rapora alınmaz, sayısı ayrıca yazılır.
+          </p>
         </div>
       </div>
     </section>
   );
 }
 
-/** Hero'daki inceleme önizlemesi: uygulamanın kendi bileşenleriyle kurulur. */
-function FindingPreview() {
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-md">
-      <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-4 py-2.5">
-        <span className="font-mono text-[11px] text-ink-3">
-          2026/128764 · idari-sartname.pdf
-        </span>
-        <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-3">
-          <span aria-hidden className="size-1.5 rounded-full bg-success" />
-          18/18 kaynağa bağlı
-        </span>
-      </div>
-
-      <div className="divide-y divide-border">
-        <PreviewRow
-          tone="danger"
-          text="Yüklenici, teslim gecikmesinin her takvim günü için sözleşme bedelinin binde 3'ü oranında gecikme cezası öder."
-          page={42}
-          section="4.3.1"
-          badges={
-            <>
-              <Badge tone="danger" dot>
-                Yüksek risk
-              </Badge>
-              <Badge tone="outline">Cezai şart</Badge>
-            </>
-          }
-        />
-        <PreviewRow
-          tone="warning"
-          text="İş deneyimini gösteren belgeler: son beş yıl içinde bedel içeren tek sözleşmeye ilişkin iş deneyim belgesi."
-          page={44}
-          section="7.5.1"
-          badges={
-            <>
-              <Badge tone="warning">Zorunlu</Badge>
-              <Badge tone="outline">Belge</Badge>
-            </>
-          }
-        />
-        <PreviewRow
-          tone="ink"
-          text="Son teklif verme tarihi ve saati: 18.11.2026, 10:30"
-          page={3}
-          section="1.2"
-          badges={<Badge tone="outline">Son teklif</Badge>}
-        />
-      </div>
-
-      <div className="flex items-center gap-3 border-t border-border bg-surface-2 px-4 py-2.5">
-        <span className="h-1.5 w-24 overflow-hidden rounded-full bg-border">
-          <span className="block h-full w-2/3 rounded-full bg-accent" />
-        </span>
-        <span className="font-mono text-[11px] text-ink-2">12/18 karara bağlandı</span>
-      </div>
-    </div>
-  );
-}
-
-function PreviewRow({
-  tone,
-  text,
-  page,
-  section,
-  badges,
-}: {
-  tone: "ink" | "danger" | "warning";
-  text: string;
-  page: number;
-  section: string;
-  badges: ReactNode;
-}) {
-  return (
-    <div className="p-4">
-      <EvidenceRail tone={tone}>
-        <p className="text-[13.5px] leading-5 text-ink-1">{text}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <SourceRef page={page} section={section} />
-          {badges}
-        </div>
-      </EvidenceRail>
-    </div>
-  );
-}
-
-/* -------------------------- Terminoloji şeridi ---------------------- */
-
-function TerminologyStrip() {
-  const items = [
-    "4734 sayılı Kamu İhale Kanunu",
-    "Teknik ve idari şartname",
-    "Sözleşme tasarısı",
-    "Zeyilname",
-    "Yeterlik kriterleri",
-    "EKAP terminolojisi",
-  ];
-  return (
-    <section className="border-b border-border bg-surface">
-      <div className="mx-auto max-w-6xl px-5 py-7">
-        <p className="text-overline text-center text-ink-3">
-          TÜRK KAMU İHALE MEVZUATININ DİLİYLE ÇALIŞIR
-        </p>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-ink-2">
-          {items.map((item) => (
-            <span key={item} className="inline-flex items-center gap-2">
-              <span aria-hidden className="size-1 rounded-full bg-border-strong" />
-              {item}
-            </span>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------- Bölüm 1 · Şerhli belge (imza) ------------------- */
-
-/*
- * Hero ile aynı "solda metin, sağda kart" iskeletini tekrarlamamak için imza bölümü
- * tam genişlikte bir şartname sayfasıdır: vurgulu pasajlar sağ kenardaki numaralı
- * şerhlere bağlanır. Ürünün inceleme ekranındaki iki bölmeli düzenin (§4 kırmızı
- * çizgi) statik karşılığı; bulgu ile kaynağı aynı bakışta okunur.
- */
-const ANNOTATIONS = [
+const AGENTS = [
   {
-    n: 1,
-    tone: "warning" as const,
-    badges: (
-      <>
-        <Badge tone="warning">Zorunlu</Badge>
-        <Badge tone="outline">Belge</Badge>
-      </>
-    ),
-    text: "Teklif bedelinin en az %3'ü tutarında geçici teminat sunulacak.",
-    section: "7.3.1",
-  },
-  {
-    n: 2,
-    tone: "danger" as const,
-    badges: (
-      <>
-        <Badge tone="danger" dot>
-          Yüksek risk
-        </Badge>
-        <Badge tone="outline">Teminat</Badge>
-      </>
-    ),
-    text: "Teminat süresi (90 gün) teklif geçerlilik süresini (120 gün) kapsamıyor.",
-    section: "7.3.2",
-  },
-  {
-    n: 3,
-    tone: "warning" as const,
-    badges: (
-      <>
-        <Badge tone="warning" dot>
-          Orta risk
-        </Badge>
-        <Badge tone="outline">Alt yüklenici</Badge>
-      </>
-    ),
-    text: "İşin hiçbir kısmı alt yükleniciye verilemez; ortaklık yapısı buna göre kurulmalı.",
-    section: "7.4.1",
-  },
-];
-
-function Marker({ n }: { n: number }) {
-  return (
-    <sup className="ml-0.5 font-mono text-[10px] font-medium text-evidence-edge" aria-label={`şerh ${n}`}>
-      [{n}]
-    </sup>
-  );
-}
-
-function CitationShowcase() {
-  return (
-    <section id="kanit" className="scroll-mt-20">
-      <div className="mx-auto max-w-6xl px-5 py-20 lg:py-28">
-        <SectionHeading
-          section="1"
-          label="İzlenebilirlik"
-          title="“Bunu nereden çıkardın?” sorusunun cevabı sayfanın kenarında"
-          desc="Teklif kararı milyonlarca liralık taahhüt doğurur. TenderIQ hiçbir bulguyu gerekçesiz sunmaz: her satır dokümandaki tam pasaja bağlıdır ve orijinal metnin üzerinde vurgulanır."
-        />
-
-        <figure className="mt-12 overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
-          <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-2 px-5 py-2.5">
-            <span className="font-mono text-[11px] text-ink-3">teknik-sartname.pdf</span>
-            <span className="font-mono text-[11px] text-ink-3">s. 24 / 118</span>
-          </div>
-
-          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-            {/* Sayfa: şartnamenin kendi dizgisi, serif değil; kanıt kroması yalnız vurguda. */}
-            <div className="px-6 py-8 sm:px-10 lg:py-10">
-              <p className="font-display text-sm font-semibold text-ink-1">Madde 7 · Teminatlar</p>
-              <div className="mt-4 flex max-w-[64ch] flex-col gap-4 text-[15px] leading-7 text-ink-2">
-                <p>
-                  7.3.1. İstekliler, teklifleriyle birlikte{" "}
-                  <mark className="evidence-mark box-decoration-clone px-0.5 text-ink-1">
-                    teklif bedelinin %3&apos;ünden az olmamak üzere geçici teminat
-                  </mark>
-                  <Marker n={1} /> sunacaktır. Teminat, standart forma uygun düzenlenir.
-                </p>
-                <p>
-                  7.3.2.{" "}
-                  <mark className="evidence-mark box-decoration-clone px-0.5 text-ink-1">
-                    Geçici teminat mektubu ihale tarihinden itibaren 90 gün geçerli olmalıdır.
-                  </mark>
-                  <Marker n={2} /> Teklif geçerlilik süresi ise 120 takvim günüdür.
-                </p>
-                <p>
-                  7.4.1. Yüklenici, sözleşme konusu işi bizzat yürütür.{" "}
-                  <mark className="evidence-mark box-decoration-clone px-0.5 text-ink-1">
-                    İşin hiçbir kısmı alt yükleniciye yaptırılamaz.
-                  </mark>
-                  <Marker n={3} />
-                </p>
-                <p className="text-ink-3">
-                  7.5. Teminat mektuplarının iadesi, kesin kabulün ardından 30 gün içinde yapılır.
-                </p>
-              </div>
-            </div>
-
-            {/* Kenar şerhleri: uygulamanın bulgu satırıyla aynı bileşenler. */}
-            <ol className="flex flex-col divide-y divide-border border-t border-border bg-surface-2 lg:border-t-0 lg:border-l">
-              {ANNOTATIONS.map((note) => (
-                <li key={note.n} className="flex gap-3 px-5 py-5">
-                  <span className="mt-0.5 font-mono text-[11px] font-medium text-evidence-edge">
-                    [{note.n}]
-                  </span>
-                  <EvidenceRail tone={note.tone} className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">{note.badges}</div>
-                    <p className="mt-2 text-sm leading-6 font-medium text-ink-1">{note.text}</p>
-                    <div className="mt-2">
-                      <SourceRef page={24} section={note.section} />
-                    </div>
-                  </EvidenceRail>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </figure>
-        <p className="mt-4 max-w-[70ch] text-sm text-ink-3">
-          Uygulamada bir şerhi seçmek belgeyi o sayfaya götürür ve pasajı vurgular. Onay, düzeltme
-          ve ret kararları kim ve ne zaman bilgisiyle saklanır; her karar geri alınabilir.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-/* --------------------- Bölüm 2 · Çıkarım ajanları -------------------- */
-
-const AGENTS: {
-  icon: LucideIcon;
-  name: string;
-  scope: string;
-  example: string;
-  page: number;
-  section: string;
-}[] = [
-  {
-    icon: ListChecks,
-    name: "Gereksinim",
+    name: "Gereksinimler",
     scope: "Teknik ve idari şartnamedeki her yükümlülük. Zorunlu olanlar ayrıca işaretlenir.",
     example: "TS EN ISO/IEC 27001 belgesi zorunlu",
-    page: 9,
-    section: "7.2.3",
+    place: "s. 9, 7.2.3",
   },
   {
-    icon: ClipboardCheck,
-    name: "Belge",
+    name: "Belgeler",
     scope: "Sunulacak belge, sertifika ve teminatlar. Eksik evrak teklif gecesi değil, ilk gün görünür.",
     example: "İmza sirküleri veya imza beyannamesi",
-    page: 8,
-    section: "7.1",
+    place: "s. 8, 7.1",
   },
   {
-    icon: AlertTriangle,
-    name: "Risk",
+    name: "Riskler",
     scope: "Cezai şart, fesih, garanti ve ödeme maddeleri, şiddetine göre sıralı.",
     example: "Günlük binde 3 gecikme cezası",
-    page: 42,
-    section: "46.1",
+    place: "s. 42, 46.1",
   },
   {
-    icon: CalendarClock,
     name: "Takvim",
-    scope: "Son teklif, teslim ve garanti süreleri; panelde tek listede.",
+    scope: "Son teklif, teslim ve garanti süreleri; bütün ihaleleriniz panelde tek listede.",
     example: "Son teklif 18.11.2026, 10:30",
-    page: 1,
-    section: "3.2",
+    place: "s. 1, 3.2",
   },
   {
-    icon: ShieldCheck,
     name: "Uygunluk",
     scope: "Yeterlik kriterleri ile firmanızın yetkinlik beyanı karşılaştırılır.",
     example: "Benzer iş deneyimi eşiği karşılanmıyor",
-    page: 9,
-    section: "7.2.1",
+    place: "s. 9, 7.2.1",
   },
 ];
 
 function Capabilities() {
   return (
-    <section id="yetenekler" className="scroll-mt-20 border-y border-border bg-surface">
-      <div className="mx-auto max-w-6xl px-5 py-20 lg:py-24">
-        <SectionHeading
-          section="2"
-          label="Çıkarım ajanları"
-          title="Şartnameyi okumaktan değil, karar vermekten sorumlu olun"
-          desc="Beş uzman ajan aynı dokümanı tek akışta okur. Her biri kendi sorusunu sorar ve her cevabı kaynağına bağlar."
-        />
-
-        {/* Dizin: kart ızgarası değil, şartname fihristi gibi okunan sıralı tablo. */}
-        <div className="mt-12 border-t border-ink-1">
-          <div className="hidden grid-cols-[12rem_minmax(0,1fr)_minmax(0,1.1fr)] gap-6 border-b border-border py-3 md:grid">
-            <span className="font-mono text-[11px] text-ink-3">Ajan</span>
-            <span className="font-mono text-[11px] text-ink-3">Ne arar</span>
-            <span className="font-mono text-[11px] text-ink-3">Örnek bulgu</span>
-          </div>
-          <ol>
-            {AGENTS.map((agent) => (
-              <li
-                key={agent.name}
-                className="grid gap-2 border-b border-border py-5 md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1.1fr)] md:gap-6"
-              >
-                <span className="flex items-center gap-2.5">
-                  <agent.icon aria-hidden className="size-4 text-ink-2" strokeWidth={1.75} />
-                  <span className="text-[15px] font-semibold text-ink-1">{agent.name}</span>
-                </span>
-                <p className="text-sm leading-6 text-ink-2">{agent.scope}</p>
-                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-1">
-                  <span>{agent.example}</span>
-                  <SourceRef page={agent.page} section={agent.section} />
-                </p>
-              </li>
-            ))}
-          </ol>
+    <section id="yetenekler" className="scroll-mt-16 bg-surface py-20 lg:py-28">
+      <div className={cn(WRAP, "grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]")}>
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <h2 className="text-3xl font-medium sm:text-4xl">Aynı dosyaya beş ayrı soru sorar</h2>
+          <p className="mt-4 max-w-[46ch] text-lg text-ink-2">
+            Her başlık kendi cevabını arar ve bulduğunu kaynağına bağlar. Siz okumakla değil, karar
+            vermekle uğraşırsınız.
+          </p>
         </div>
+        <ul className="flex flex-col gap-2.5">
+          {AGENTS.map((agent) => (
+            <li
+              key={agent.name}
+              className="grid gap-x-8 gap-y-3 rounded-lg bg-surface-2 p-5 sm:grid-cols-2 sm:p-6"
+            >
+              <div>
+                <h3 className="text-xl font-medium">{agent.name}</h3>
+                <p className="mt-1.5 text-ink-2">{agent.scope}</p>
+              </div>
+              <div className="self-center rounded-[14px] bg-brand-weak px-4 py-3.5">
+                <p className="text-sm font-semibold text-brand">{agent.place}</p>
+                <p className="mt-0.5 font-medium">{agent.example}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
 }
 
-/* ------------------------- Bölüm 3 · İşleme hattı ------------------------ */
-
-const STATIONS: { title: string; body: string }[] = [
-  { title: "Yükle", body: "PDF, DOCX, XLSX. Taranmış sayfalar OCR ile metne çevrilir." },
-  { title: "Ayrıştır", body: "Sayfa, madde ve tablo yapısı korunur; konum her öğede saklanır." },
-  { title: "Getir", body: "Anlamsal ve anahtar kelime araması birlikte, ilgili pasajları seçer." },
-  { title: "Çıkar ve bağla", body: "Ajanlar bulgu üretir. Kaynağına bağlanamayan bulgu elenir." },
-  { title: "İncele ve aktar", body: "Onaylı bulgular Word raporu ve Excel kontrol listesi olur." },
+const STEPS = [
+  { title: "Yükleyin", body: "PDF, Word ya da Excel. Taranmış sayfalar OCR ile okunur." },
+  { title: "Ayrıştırılır", body: "Sayfa, madde ve tablo yapısı korunur; her parçanın yeri saklanır." },
+  { title: "İlgili yerler bulunur", body: "Anlam ve anahtar kelime araması birlikte çalışır." },
+  { title: "Bulgular bağlanır", body: "Her bulgu bir pasaja bağlanır. Bağlanamayan elenir." },
+  { title: "Siz karar verirsiniz", body: "Onaylar, düzeltir ya da reddedersiniz. Rapor hazırdır." },
 ];
 
 function HowItWorks() {
   return (
-    <section id="nasil-calisir" className="scroll-mt-20">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-14 lg:py-24">
-        <SectionHeading
-          section="3"
-          label="İşleme hattı"
-          title="Dosyadan onaylı rapora"
-          desc="Aradaki her adımda kaynak görünür kalır; hiçbir adım bir kara kutu değildir."
-        />
-
-        {/* Hat şeridi: kart üçlüsü değil, tek çizgi üzerinde istasyonlar. */}
-        <ol className="relative grid gap-8 sm:grid-cols-2 lg:mt-2 lg:grid-cols-5 lg:gap-5">
-          <span
-            aria-hidden
-            className="absolute top-[7px] right-0 left-0 hidden h-px bg-border-strong lg:block"
-          />
-          {STATIONS.map((station, index) => (
-            <li key={station.title} className="relative">
-              <span className="relative z-10 flex items-center gap-3 bg-canvas pr-2 lg:w-fit">
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-[15px] rounded-full border-2",
-                    index === 3 ? "border-evidence-edge bg-evidence-strong" : "border-ink-1 bg-canvas",
-                  )}
-                />
-                <span className="font-mono text-[11px] text-ink-3">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-              </span>
-              <h3 className="mt-4 text-[15px] font-semibold text-ink-1">{station.title}</h3>
-              <p className="mt-1.5 text-sm leading-6 text-ink-2">{station.body}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
+    <section id="nasil-calisir" className={cn(WRAP, "scroll-mt-16 py-20 lg:py-28")}>
+      <h2 className="max-w-[18ch] text-3xl font-medium sm:text-4xl">Dosyadan onaylı rapora</h2>
+      <ol className="mt-10 grid gap-x-3 gap-y-7 lg:grid-cols-5">
+        {STEPS.map((step, index) => (
+          <li key={step.title}>
+            <div
+              aria-hidden
+              className={cn(
+                "h-9 rounded-[5px]",
+                index === STEPS.length - 1 ? "hatch" : "bg-brand-fill",
+              )}
+            />
+            <h3 className="mt-4 text-lg font-semibold">
+              {index + 1}. {step.title}
+            </h3>
+            <p className="mt-1 max-w-[36ch] text-ink-2">{step.body}</p>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-8 text-ink-2">
+        İlk dört adım kendiliğinden ilerler. Taralı adım sizindir; karar makineye bırakılmaz.
+      </p>
     </section>
   );
 }
 
-/* --------------------------- Fiyatlandırma -------------------------- */
+type Feature = string | { text: string; soon: true };
 
-const PLANS = [
+const PLANS: {
+  name: string;
+  price: string;
+  period?: string;
+  tagline: string;
+  features: Feature[];
+  cta: string;
+  href: string;
+  highlight?: boolean;
+}[] = [
   {
     name: "Ücretsiz",
     price: "₺0",
-    period: "/ ay",
+    period: "ayda",
     tagline: "Denemek ve tekil ihaleler için.",
     features: [
       "3 doküman / ay",
       "35 sayfa / ay",
       "Gereksinim, risk, belge ve takvim çıkarımı",
       "Kaynak vurgulu inceleme",
-      "Word ve Excel çıktısı",
+      "Word ve Excel raporu",
     ],
     cta: "Ücretsiz başla",
     href: "/register",
-    highlight: false,
   },
   {
     name: "Pro",
     price: "₺1.500",
-    period: "/ ay",
-    tagline: "Aktif teklif ekipleri için.",
+    period: "ayda",
+    tagline: "Düzenli teklif veren ekipler için.",
     features: [
       "60 doküman / ay",
       "390 sayfa / ay",
-      "Uygunluk analizi dahil tüm ajanlar",
+      "Uygunluk değerlendirmesi dahil beş başlık",
       "Ekip üyeleri ve roller",
-      "Öncelikli işleme kuyruğu",
-      "İnsan-döngüde onay akışı",
+      "Onay akışı ve düzenleme geçmişi",
+      { text: "Öncelikli işleme kuyruğu", soon: true },
     ],
     cta: "Pro ile başla",
     href: "/register",
@@ -602,239 +277,157 @@ const PLANS = [
   {
     name: "Kurumsal",
     price: "Özel",
-    period: "",
-    tagline: "Yüksek hacim ve özel gereksinimler.",
+    tagline: "Yüksek hacim ve özel gereksinimler için.",
     features: [
       "Sınırsız doküman ve sayfa",
-      "SSO ve gelişmiş güvenlik",
-      "Özel barındırma / veri ikametgâhı",
-      "Entegrasyon ve API erişimi",
-      "Öncelikli destek ve SLA",
+      "Özel barındırma ve veri ikametgâhı",
+      { text: "Tek oturum açma (SSO)", soon: true },
+      { text: "Entegrasyon ve API erişimi", soon: true },
+      { text: "Öncelikli destek ve hizmet seviyesi taahhüdü", soon: true },
     ],
     cta: "Satışla görüşün",
-    href: "mailto:satis@tenderiq.local?subject=Kurumsal%20plan",
-    highlight: false,
+    href: salesMailto("Kurumsal plan"),
   },
 ];
 
 function Pricing() {
   return (
-    <section id="fiyatlandirma" className="scroll-mt-20 border-y border-border bg-surface">
-      <div className="mx-auto max-w-6xl px-5 py-20 lg:py-24">
-        <SectionHeading
-          section="4"
-          label="Fiyatlandırma"
-          title="Ekibiniz büyüdükçe ölçeklenen, öngörülebilir kademeler"
-          desc="Kotalar takvim ayı başında yenilenir. İstediğiniz zaman yükseltin ya da düşürün."
-        />
-
-        <div className="mt-12 grid items-stretch gap-5 lg:grid-cols-3">
+    <section id="fiyatlandirma" className="scroll-mt-16 bg-surface py-20 lg:py-28">
+      <div className={WRAP}>
+        <h2 className="text-3xl font-medium sm:text-4xl">Ücretsiz deneyin, ihtiyaç oldukça büyütün</h2>
+        <p className="mt-4 max-w-[60ch] text-lg text-ink-2">
+          Kotalar dönem başında yenilenir. Planınızı istediğiniz zaman yükseltir, düşürür ya da
+          iptal edersiniz.
+        </p>
+        <ul className="mt-10 grid items-stretch gap-3 lg:grid-cols-3">
           {PLANS.map((plan) => (
-            <div
+            <li
               key={plan.name}
               className={cn(
-                "relative flex flex-col rounded-lg border bg-canvas p-6",
-                plan.highlight ? "border-accent ring-1 ring-accent" : "border-border",
+                "flex flex-col rounded-lg p-6",
+                plan.highlight === true ? "bg-brand-weak" : "bg-surface-2",
               )}
             >
-              {plan.highlight && (
-                <span className="absolute -top-[11px] left-6">
-                  <Badge tone="ink">En çok tercih edilen</Badge>
-                </span>
-              )}
-
-              <h3 className="text-[15px] font-semibold text-ink-1">{plan.name}</h3>
-              <p className="mt-1 text-sm text-ink-2">{plan.tagline}</p>
-
-              <p className="mt-5 flex items-baseline gap-1.5">
-                <span className="font-display text-4xl font-semibold tracking-tight text-ink-1">
-                  {plan.price}
-                </span>
-                {plan.period !== "" && <span className="text-sm text-ink-3">{plan.period}</span>}
+              <h3 className="text-xl font-semibold">{plan.name}</h3>
+              <p className="mt-0.5 text-ink-2">{plan.tagline}</p>
+              <p className="mt-5 flex items-baseline gap-2">
+                <span className="text-4xl font-medium">{plan.price}</span>
+                {plan.period !== undefined && <span className="text-ink-2">{plan.period}</span>}
               </p>
-
+              <ul className="mt-6 mb-7 flex flex-1 flex-col gap-2.5">
+                {plan.features.map((feature) => {
+                  const soon = typeof feature !== "string";
+                  const text = soon ? feature.text : feature;
+                  return (
+                    <li key={text} className={cn("flex items-start gap-2.5", soon && "text-ink-2")}>
+                      {soon ? (
+                        <span aria-hidden className="hatch mt-[3px] size-4 shrink-0 rounded-[4px]" />
+                      ) : (
+                        <Check aria-hidden className="mt-[3px] size-4 shrink-0 text-brand" strokeWidth={2.4} />
+                      )}
+                      <span>
+                        {text}
+                        {soon && <Badge className="ml-2 bg-surface">Yakında</Badge>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
               <Link
                 href={plan.href}
-                className={cn(
-                  buttonVariants({ variant: plan.highlight ? "primary" : "secondary" }),
-                  "mt-6 w-full",
-                )}
+                className={buttonVariants({
+                  variant: plan.highlight === true ? "primary" : "raised",
+                  size: "lg",
+                })}
               >
                 {plan.cta}
               </Link>
-
-              <ul className="mt-6 flex flex-1 flex-col gap-3 border-t border-border pt-6">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2.5 text-sm text-ink-2">
-                    <Check
-                      aria-hidden
-                      className="mt-0.5 size-4 shrink-0 text-success"
-                      strokeWidth={2.25}
-                    />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
 }
 
-/* --------------------- Bölüm 5 · Güvenlik taahhütleri -------------------- */
-
-/*
- * 2x2 ikon kartı yerine madde madde taahhüt: şartname okuyan birine sözleşme
- * diliyle konuşur ve her maddenin karşılığı kodda var (RLS, grounding, denetim izi).
- */
-const COMMITMENTS: { title: string; body: string }[] = [
+const COMMITMENTS = [
   {
-    title: "Verileriniz kiracınızın dışına çıkmaz",
-    body: "Her organizasyonun verisi veritabanı düzeyinde satır güvenliğiyle (RLS) ayrılır. İzolasyon uygulama koduna değil, veritabanının kendisine emanettir.",
+    title: "Verileriniz başka firmaya görünmez",
+    body: "Her organizasyonun verisi veritabanı düzeyinde satır güvenliğiyle (RLS) ayrılır; ayrım uygulama koduna bırakılmaz.",
   },
   {
     title: "Dokümanlarınız model eğitiminde kullanılmaz",
-    body: "Yüklediğiniz şartnameler yalnız sizin analizinizde işlenir. Sıfır saklama politikası olan sağlayıcılar kullanılır ve alt işleyenler güven sayfasında listelenir.",
+    body: "Şartnameler yalnız sizin analizinizde işlenir. Alt işleyenler güven merkezinde listelenir.",
   },
   {
     title: "Kaynağı olmayan bulgu rapora girmez",
-    body: "Çıkarım, dokümandaki bir pasaja bağlanamıyorsa reddedilir. Kara kutu bir sonuç yerine eksik bir rapor tercih edilir.",
+    body: "Çıkarım bir pasaja bağlanamıyorsa elenir. Uydurma bir sonuç yerine eksik bir rapor tercih edilir.",
   },
   {
     title: "Her karar izlenebilir",
-    body: "Onay, düzeltme, ret, davet ve üyelik değişiklikleri denetim izine kim ve ne zaman bilgisiyle yazılır.",
+    body: "Onay, düzeltme, ret, davet ve üyelik değişiklikleri kim ve ne zaman bilgisiyle yazılır.",
   },
   {
-    title: "Silme talebi kalıcıdır",
-    body: "KVKK kapsamındaki silme talebi dokümanı, parçalarını, vektörlerini ve depolama nesnesini birlikte kaldırır.",
+    title: "Silinen veri gerçekten silinir",
+    body: "KVKK kapsamındaki silme talebi dokümanı, parçalarını, vektörlerini ve depolanan dosyayı birlikte kaldırır.",
   },
 ];
 
 function Security() {
   return (
-    <section id="guvenlik" className="scroll-mt-20">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-16 lg:py-24">
-        <div className="lg:sticky lg:top-24 lg:self-start">
-          <SectionHeading
-            section="5"
-            label="Güvenlik"
-            title="Şartname ticari sırdır; öyle davranıyoruz"
-            desc="Veri ayrımı, saklama ve izlenebilirlik sonradan eklenmedi. Mimarinin içinde."
-          />
-          <Link
-            href="/trust"
-            className={cn(buttonVariants({ variant: "secondary" }), "mt-8")}
-          >
+    <section id="guvenlik" className={cn(WRAP, "scroll-mt-16 py-20 lg:py-28")}>
+      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
+        <div>
+          <h2 className="text-3xl font-medium sm:text-4xl">Şartnameniz ticari sırdır</h2>
+          <p className="mt-4 max-w-[46ch] text-lg text-ink-2">
+            Veri ayrımı, saklama süresi ve izlenebilirlik mimarinin içindedir.
+          </p>
+          <Link href="/trust" className={cn(buttonVariants({ variant: "raised" }), "mt-6")}>
             Güven merkezini inceleyin
-            <ArrowRight strokeWidth={2} />
+            <ArrowRight aria-hidden />
           </Link>
         </div>
-
-        <ol className="border-t border-ink-1">
-          {COMMITMENTS.map((item, index) => (
-            <li
-              key={item.title}
-              className="grid gap-2 border-b border-border py-6 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-6"
-            >
-              <span className="font-mono text-[11px] text-ink-3">Madde {index + 1}</span>
-              <div className="min-w-0">
-                <h3 className="text-[15px] font-semibold text-ink-1">{item.title}</h3>
-                <p className="mt-1.5 max-w-[62ch] text-sm leading-6 text-ink-2">{item.body}</p>
-              </div>
-            </li>
+        <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {COMMITMENTS.map((item) => (
+            <div key={item.title}>
+              <dt className="text-lg font-semibold">{item.title}</dt>
+              <dd className="mt-1.5 max-w-[48ch] text-ink-2">{item.body}</dd>
+            </div>
           ))}
-        </ol>
+        </dl>
       </div>
     </section>
   );
 }
-
-/* ------------------------------ Son CTA ----------------------------- */
 
 function FinalCta() {
   return (
-    <section className="border-t border-border bg-surface">
-      <div className="mx-auto max-w-6xl px-5 py-20 lg:py-24">
-        <div className="relative overflow-hidden rounded-lg border border-border bg-canvas px-6 py-14 text-center sm:px-12">
-          <div
-            aria-hidden
-            className="bg-rule pointer-events-none absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_50%,black,transparent)]"
-          />
-          <div className="relative">
-            <BrandMark className="mx-auto" />
-            <h2 className="mt-5 font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-ink-1">
-              Bir sonraki şartnameyi okumaya değil, incelemeye başlayın
-            </h2>
-            <p className="mx-auto mt-4 max-w-[54ch] text-base text-ink-2">
-              İlk ihalenizi ücretsiz planda çözümleyin. Kredi kartı istenmez, kurulum gerekmez.
-            </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href="/register" className={cn(buttonVariants({ size: "lg" }))}>
-                Ücretsiz başla
-                <ArrowRight strokeWidth={2} />
-              </Link>
-              <a
-                href="mailto:satis@tenderiq.local?subject=TenderIQ%20demo"
-                className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
-              >
-                Demo isteyin
-              </a>
-            </div>
-          </div>
+    <section className={WRAP}>
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-7 rounded-xl bg-brand-fill px-6 py-12 text-white sm:px-12 lg:py-16">
+        <div>
+          <h2 className="max-w-[20ch] text-3xl font-medium sm:text-4xl">
+            Bir sonraki şartnamede ilk bulguyu dakikalar içinde görün
+          </h2>
+          <p className="mt-3 max-w-[54ch] text-lg text-white/85">
+            İlk ihalenizi ücretsiz planda inceleyin. Kurulum gerekmez.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/register"
+            className={cn(buttonVariants({ size: "lg" }), "bg-white text-[#1b1719] hover:bg-white/90")}
+          >
+            Ücretsiz başla
+            <ArrowRight aria-hidden />
+          </Link>
+          <a
+            href={salesMailto("TenderIQ demo")}
+            className={cn(buttonVariants({ size: "lg" }), "bg-white/15 text-white hover:bg-white/25")}
+          >
+            Demo isteyin
+          </a>
         </div>
       </div>
     </section>
-  );
-}
-
-/* ------------------------------- Footer ----------------------------- */
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-border bg-canvas">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8">
-        <BrandLockup />
-        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-2">
-          {LEGAL_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="hover:text-ink-1">
-              {link.label}
-            </Link>
-          ))}
-          <Link href="/login" className="hover:text-ink-1">
-            Giriş yap
-          </Link>
-        </nav>
-        <p className="text-xs text-ink-3">© 2026 TenderIQ</p>
-      </div>
-    </footer>
-  );
-}
-
-/* ------------------------------ Yardımcı ---------------------------- */
-
-function SectionHeading({
-  section,
-  label,
-  title,
-  desc,
-}: {
-  /** Şartname dizgisindeki bölüm numarası; genel "ÖZELLİKLER" etiketinin yerine. */
-  section: string;
-  label: string;
-  title: string;
-  desc: string;
-}) {
-  return (
-    <div className="max-w-[60ch]">
-      <p className="font-mono text-xs text-ink-3">
-        Bölüm {section} · {label}
-      </p>
-      <h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-ink-1">
-        {title}
-      </h2>
-      <p className="mt-4 text-base leading-relaxed text-pretty text-ink-2">{desc}</p>
-    </div>
   );
 }

@@ -1,17 +1,12 @@
-DESIGN.md dosyasını oku ve $ARGUMENTS ile belirtilen sayfayı/bileşeni Bölüm 15
-Definition of Done listesine göre denetle.
+`DESIGN.md` dosyasını oku ve $ARGUMENTS ile belirtilen sayfayı ona göre denetle.
 
-Dev sunucusunun ayakta olduğunu doğrula, sonra:
+Dev sunucusu ayaktayken:
 
 ```bash
 node scripts/shoot.mjs $ARGUMENTS audit
+node scripts/shoot.mjs $ARGUMENTS audit-koyu --dark
 ```
 
-375, 768, 1440, 1920 genişliklerindeki PNG'leri `design/shots/` altından **Read ile
-gerçekten aç ve incele**. Tarayıcı konsol mesajlarını script çıktısından listele.
-
-Çıktı: DoD listesinin her maddesi için ✅ / ❌ + ❌ olanlar için tek satır gerekçe ve
-`dosya:satır` referansı.
-
-Sonunda "Bu ekranın en zayıf 3 yanı" başlığı altında somut düzeltmeler öner.
-DÜZELTME YAPMA, sadece raporla.
+`design/shots/` altındaki PNG'leri gerçekten aç ve incele. "Do's and Don'ts" ve "Doğrulama" bölümlerinin her
+maddesini geçti/kaldı diye yaz; kalanlara `dosya:satır` ver. Sonunda ekranın en zayıf üç yanını ve somut düzeltmesini
+yaz. Düzeltme yapma, yalnız raporla.

@@ -4,14 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PIPELINE_STEPS } from "@/lib/tenders";
 import { cn } from "@/lib/utils";
 
-/**
- * İşleme hattı göstergesi.
- *
- * Sohbet kutusu dizisi değil, bir ilerleme çizgisi: tamamlanan adımlar
- * mürekkep dolu, aktif adım halkalı ve nabızlı, bekleyenler hairline.
- * Kullanıcının tek sorusu "nerede kaldı, ne kadar sürer" — o yüzden aktif
- * adımın ne yaptığı ayrıca bir cümleyle yazılır.
- */
+/** İşleme hattı: biten adım dolu, süren adım halkalı, bekleyen taralı. */
 export function PipelineProgress({
   status,
   errorMessage,
@@ -33,7 +26,7 @@ export function PipelineProgress({
       <div
         role="alert"
         className={cn(
-          "flex flex-wrap items-start gap-3 rounded-sm border border-danger/30 bg-danger-weak px-3 py-2.5",
+          "flex flex-wrap items-start gap-3 rounded-[13px] bg-danger-weak px-4 py-3",
           className,
         )}
       >
@@ -43,18 +36,18 @@ export function PipelineProgress({
           strokeWidth={1.75}
         />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-ink-1">İşleme tamamlanamadı</p>
-          <p className="mt-0.5 text-sm text-ink-2">
+          <p className="font-semibold">İşleme tamamlanamadı</p>
+          <p className="mt-0.5 text-ink-2 break-words">
             {errorMessage != null && errorMessage !== ""
               ? errorMessage
               : "Dosya okunamadı. Şifresiz ve bozulmamış bir kopyayla yeniden yükleyin."}
           </p>
           {attempts != null && attempts > 1 && (
-            <p className="mt-1 font-mono text-[11px] text-ink-3">{attempts} deneme yapıldı</p>
+            <p className="mt-1 text-sm text-ink-2">{attempts} deneme yapıldı</p>
           )}
         </div>
         {onRetry !== undefined && (
-          <Button variant="secondary" size="sm" loading={retrying} onClick={onRetry}>
+          <Button variant="raised" size="sm" loading={retrying} onClick={onRetry}>
             <RotateCw strokeWidth={1.75} />
             Yeniden dene
           </Button>
@@ -80,8 +73,8 @@ export function PipelineProgress({
                   aria-hidden
                   className={cn(
                     "grid size-5 place-items-center rounded-full border transition-colors",
-                    isDone && "border-accent bg-accent text-ink-on-accent",
-                    isActive && "animate-live border-accent bg-surface",
+                    isDone && "border-brand-fill bg-brand-fill text-white",
+                    isActive && "animate-live border-brand bg-surface",
                     !isDone && !isActive && "border-border-strong bg-surface",
                   )}
                 >
@@ -91,15 +84,15 @@ export function PipelineProgress({
                     <span
                       className={cn(
                         "size-1.5 rounded-full",
-                        isActive ? "bg-accent" : "bg-border-strong",
+                        isActive ? "bg-brand-fill" : "bg-border-strong",
                       )}
                     />
                   )}
                 </span>
                 <span
                   className={cn(
-                    "hidden text-[11px] leading-4 whitespace-nowrap sm:block",
-                    isDone || isActive ? "font-medium text-ink-1" : "text-ink-3",
+                    "hidden text-xs whitespace-nowrap sm:block",
+                    isDone || isActive ? "font-semibold text-ink-1" : "text-ink-2",
                   )}
                 >
                   {step.label}
@@ -109,8 +102,8 @@ export function PipelineProgress({
                 <span
                   aria-hidden
                   className={cn(
-                    "mx-1.5 mb-5 h-px min-w-3 flex-1 sm:mb-5",
-                    isDone ? "bg-accent" : "bg-border",
+                    "mx-1.5 h-[3px] min-w-3 flex-1 rounded-full sm:mb-[23px]",
+                    isDone ? "bg-brand-fill" : "hatch",
                   )}
                 />
               )}
@@ -118,7 +111,7 @@ export function PipelineProgress({
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-ink-2 sm:mt-1">
+      <p className="mt-2 text-sm text-ink-2">
         {done ? PIPELINE_STEPS[PIPELINE_STEPS.length - 1].detail : PIPELINE_STEPS[active]?.detail}
       </p>
     </div>

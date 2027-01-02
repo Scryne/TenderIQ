@@ -46,7 +46,7 @@ export function SystemStatus() {
             <dt className="text-muted-foreground">Servis</dt>
             <dd className="font-medium">{data.name}</dd>
             <dt className="text-muted-foreground">Sürüm</dt>
-            <dd className="font-mono">{data.version}</dd>
+            <dd>{data.version}</dd>
             <dt className="text-muted-foreground">Ortam</dt>
             <dd className="font-medium">{data.environment}</dd>
           </dl>

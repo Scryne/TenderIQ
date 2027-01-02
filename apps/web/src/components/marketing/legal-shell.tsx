@@ -1,23 +1,12 @@
-import { TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { BrandLockup } from "@/components/auth/auth-layout";
-import { buttonVariants } from "@/components/ui/button";
+import { SiteFooter, SiteHeader } from "@/components/marketing/site-chrome";
+import { Notice } from "@/components/notice";
 import {
   LEGAL_CONFIG,
   SUB_PROCESSORS,
   missingLegalFields,
 } from "@/config/legal.config";
-import { cn } from "@/lib/utils";
-
-/** Hukuki sayfalar arası gezinme — her sayfanın altbilgisinde aynı sırayla. */
-export const LEGAL_LINKS = [
-  { href: "/kvkk", label: "Aydınlatma metni" },
-  { href: "/sartlar", label: "Kullanım şartları" },
-  { href: "/trust", label: "Güven merkezi" },
-  { href: "/dpa", label: "Veri işleme sözleşmesi" },
-] as const;
 
 /**
  * Yapılandırmadan gelen bir değeri basar; değer yoksa **göze batan** bir
@@ -32,58 +21,13 @@ export function Value({ value, field }: { value?: string; field: string }) {
   return (
     <span
       title={`legal.config.ts → ${field}`}
-      className="rounded-sm bg-warning-weak px-1.5 py-0.5 font-mono text-[13px] text-warning"
+      className="rounded-[5px] bg-warning-weak px-1.5 py-0.5 text-sm font-semibold break-all text-warning"
     >
       [{field}]
     </span>
   );
 }
 
-function LegalHeader() {
-  return (
-    <header className="border-b border-border bg-canvas">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5">
-        <BrandLockup />
-        <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}
-          >
-            Giriş yap
-          </Link>
-          <Link href="/register" className={cn(buttonVariants({ size: "sm" }))}>
-            Ücretsiz başla
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function LegalFooter() {
-  return (
-    <footer className="border-t border-border bg-canvas">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8">
-        <BrandLockup />
-        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-2">
-          {LEGAL_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="hover:text-ink-1">
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-        <p className="text-xs text-ink-3">© 2026 TenderIQ</p>
-      </div>
-    </footer>
-  );
-}
-
-/**
- * Hukuki/politika sayfası kabuğu.
- *
- * Okunabilir metin bloğu 68 karakterle sınırlıdır (DESIGN.md §7.1) — bu
- * sayfalar baştan sona okunmak için var, tarama için değil.
- */
 export type LegalSectionData = { id: string; title: string; body: ReactNode };
 
 export function LegalPage({
@@ -104,50 +48,36 @@ export function LegalPage({
   // bir alan eksikken de yayına alınabilir ve uyarı sessizce kaybolurdu.
   const missing = missingLegalFields();
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink-1">
-      <LegalHeader />
-      <main className="flex-1">
-        <div className="mx-auto max-w-6xl px-5 py-12 lg:py-16">
+    <div className="flex min-h-dvh flex-col bg-canvas">
+      <SiteHeader />
+      <main
+        id="icerik"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1320px] flex-1 px-2 outline-none sm:px-6"
+      >
+        <div className="rounded-xl bg-surface px-5 py-10 shadow-frame sm:px-10 lg:px-16 lg:py-16">
           <div className="max-w-[68ch]">
-            <h1 className="font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-ink-1">
-              {title}
-            </h1>
-            <p className="mt-4 text-base leading-relaxed text-ink-2">{intro}</p>
-            <p className="mt-4 text-xs text-ink-3">
-              Son güncelleme: {LEGAL_CONFIG.lastUpdated}
-            </p>
-
+            <h1 className="text-4xl font-medium">{title}</h1>
+            <p className="mt-4 text-lg text-ink-2">{intro}</p>
+            <p className="mt-3 text-sm text-ink-2">Son güncelleme: {LEGAL_CONFIG.lastUpdated}</p>
             {missing.length > 0 && (
-              <div
-                role="note"
-                className="mt-8 flex items-start gap-2.5 rounded-sm border border-warning/30 bg-warning-weak px-3 py-2.5"
-              >
-                <TriangleAlert
-                  aria-hidden
-                  className="mt-0.5 size-4 shrink-0 text-warning"
-                  strokeWidth={1.75}
-                />
-                <div className="min-w-0 flex-1 text-sm text-ink-1">
-                  <p>
-                    Bu metin <strong className="font-medium">taslaktır</strong>; işaretli alanlar
-                    doldurulmadan ve hukuk onayı alınmadan yayına alınmamalıdır.
-                  </p>
-                  <p className="mt-1 text-xs text-ink-2">
-                    Eksik alan sayısı: {missing.length} · ayrıntı için depo kökündeki{" "}
-                    <span className="font-mono">LEGAL_TODO.md</span>
-                  </p>
-                </div>
-              </div>
+              <Notice tone="warning" className="mt-7">
+                Bu metin <strong className="font-semibold">taslaktır</strong>; işaretli alanlar
+                doldurulmadan ve hukuk onayı alınmadan yayına alınmamalıdır. Eksik alan sayısı:{" "}
+                {missing.length}. Ayrıntı depo kökündeki LEGAL_TODO.md dosyasında.
+              </Notice>
             )}
+          </div>
 
-            <nav aria-label="İçindekiler" className="mt-10 rounded-sm border border-border bg-surface p-4">
-              <p className="text-overline text-ink-3">İçindekiler</p>
-              <ol className="mt-3 flex flex-col gap-1.5">
+          <div className="mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-[260px_minmax(0,68ch)]">
+            <nav aria-label="İçindekiler" className="lg:sticky lg:top-24 lg:self-start">
+              <p className="font-semibold">İçindekiler</p>
+              <ol className="mt-2 flex flex-col">
                 {sections.map((section) => (
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
-                      className="text-sm text-ink-2 underline decoration-transparent underline-offset-4 transition-colors duration-[120ms] hover:text-ink-1 hover:decoration-border-strong"
+                      className="-mx-2.5 block rounded-md px-2.5 py-1.5 text-ink-2 hover:bg-surface-2 hover:text-ink-1"
                     >
                       {section.title}
                     </a>
@@ -155,14 +85,11 @@ export function LegalPage({
                 ))}
               </ol>
             </nav>
-
-            <div className="mt-10 flex flex-col gap-10">
+            <div className="flex min-w-0 flex-col gap-11">
               {sections.map((section) => (
                 <section key={section.id} id={section.id} className="scroll-mt-24">
-                  <h2 className="font-display text-xl font-semibold tracking-tight text-ink-1">
-                    {section.title}
-                  </h2>
-                  <div className="mt-4 flex flex-col gap-4 text-sm leading-6 text-ink-2">
+                  <h2 className="text-xl font-semibold">{section.title}</h2>
+                  <div className="mt-3 flex flex-col gap-4 text-[15.5px] leading-[1.65] text-ink-2">
                     {section.body}
                   </div>
                 </section>
@@ -171,7 +98,7 @@ export function LegalPage({
           </div>
         </div>
       </main>
-      <LegalFooter />
+      <SiteFooter />
     </div>
   );
 }
@@ -182,7 +109,7 @@ export function LegalList({ items }: { items: ReactNode[] }) {
     <ul className="flex flex-col gap-2">
       {items.map((item, index) => (
         <li key={index} className="flex gap-2.5">
-          <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-ink-3" />
+          <span aria-hidden className="mt-[11px] size-1 shrink-0 rounded-full bg-ink-3" />
           <span className="min-w-0 flex-1">{item}</span>
         </li>
       ))}
@@ -223,7 +150,7 @@ export function VerbisNotice() {
     <p>
       VERBİS kayıt yükümlülüğü, yıllık çalışan sayısı ve mali bilanço toplamı eşiklerine göre
       belirlenir;{" "}
-      <Value value={undefined} field="verbisStatus" /> — değerlendirme tamamlandığında bu bölüm
+      <Value value={undefined} field="verbisStatus" />; değerlendirme tamamlandığında bu bölüm
       güncellenecektir.
     </p>
   );
@@ -237,19 +164,19 @@ export function VerbisNotice() {
  */
 export function SubProcessorTable() {
   return (
-    <div className="overflow-hidden rounded-sm border border-border">
-      <table className="w-full border-collapse text-sm">
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full border-collapse text-base">
         <thead>
           <tr className="bg-surface-2">
             <th
               scope="col"
-              className="border-b border-border px-3 py-2.5 text-left text-xs font-medium text-ink-2"
+              className="border-b border-border px-4 py-3 text-left text-sm font-semibold text-ink-1"
             >
               Sağlayıcı ve amaç
             </th>
             <th
               scope="col"
-              className="border-b border-border px-3 py-2.5 text-left text-xs font-medium text-ink-2"
+              className="border-b border-border px-4 py-3 text-left text-sm font-semibold text-ink-1"
             >
               Veri ve işleme bölgesi
             </th>
@@ -258,18 +185,18 @@ export function SubProcessorTable() {
         <tbody>
           {SUB_PROCESSORS.map((processor) => (
             <tr key={processor.purpose} className="border-b border-border last:border-b-0">
-              <td className="px-3 py-2.5 align-top text-ink-1">
+              <td className="px-4 py-3 align-top text-ink-1">
                 <Value
                   value={processor.name}
                   field={processor.configuredBy ?? "alt-işleyen adı"}
-                />{" "}
-                — {processor.purpose}
+                />
+                , {processor.purpose}
               </td>
-              <td className="px-3 py-2.5 align-top text-ink-2">
+              <td className="px-4 py-3 align-top text-ink-2">
                 {processor.dataCategory}
                 {processor.regionKey !== undefined && (
                   <>
-                    {" · "}
+                    {", "}
                     <Value
                       value={LEGAL_CONFIG.regions[processor.regionKey]}
                       field={`regions.${processor.regionKey}`}
@@ -294,15 +221,15 @@ export function LegalTable({
   rows: [ReactNode, ReactNode][];
 }) {
   return (
-    <div className="overflow-hidden rounded-sm border border-border">
-      <table className="w-full border-collapse text-sm">
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full border-collapse text-base">
         <thead>
           <tr className="bg-surface-2">
             {headers.map((header) => (
               <th
                 key={header}
                 scope="col"
-                className="border-b border-border px-3 py-2.5 text-left text-xs font-medium text-ink-2"
+                className="border-b border-border px-4 py-3 text-left text-sm font-semibold text-ink-1"
               >
                 {header}
               </th>
@@ -312,8 +239,8 @@ export function LegalTable({
         <tbody>
           {rows.map((row, index) => (
             <tr key={index} className="border-b border-border last:border-b-0">
-              <td className="px-3 py-2.5 align-top text-ink-1">{row[0]}</td>
-              <td className="px-3 py-2.5 align-top text-ink-2">{row[1]}</td>
+              <td className="px-4 py-3 align-top text-ink-1">{row[0]}</td>
+              <td className="px-4 py-3 align-top text-ink-2">{row[1]}</td>
             </tr>
           ))}
         </tbody>
