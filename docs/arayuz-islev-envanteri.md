@@ -171,6 +171,5 @@ Bildirimler: "Çalışma alanı değiştirildi.", "Çalışma alanı değiştiri
 
 | Uç | Not |
 |---|---|
-| `GET /organizations/current`, `GET /jobs/{id}` | Arayüz kullanmıyor. |
+| `GET /organizations/current`, `GET /jobs/{id}`, `GET /system/version` | Arayüz kullanmıyor. |
 | İhale arşivleme | `archived` süzgeci var, arşivleyen uç yok. |
-| `components/system-status.tsx` (`GET /system/version`) | Hiçbir sayfaya bağlı değil. |

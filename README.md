@@ -119,7 +119,7 @@ Bilinmesi gerekenler:
 | 4 | Kapalı beta: trust/KVKK/DPA sayfaları, hard-delete, iyzico adaptörü, LLM bütçe tavanı | 🔄 ürün tarafı tamam; gerçek müşteri, canlı ödeme ve hukuki metinlerin şirket bilgileri bekliyor |
 | GA | Dağıtım, DR, SLO, yasal-ticari kontrol listeleri | ⏳ |
 
-Ayrıntı: [`GELISTIRME_PLANI.md`](GELISTIRME_PLANI.md) · operasyon gerçeği:
+Güncel durum: [`DURUM.md`](DURUM.md) · operasyon gerçeği:
 [`docs/ops/DURUM.md`](docs/ops/DURUM.md) · hukuki eksikler: [`LEGAL_TODO.md`](LEGAL_TODO.md).
 
 ## Ekranlar

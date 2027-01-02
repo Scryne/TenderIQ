@@ -40,7 +40,7 @@ updates:
       # Sprint 3.1 sürüm kısıtı: pdfjs-dist 5.x'in ESM çıktısı Next dev'in
       # zorunlu eval-source-map devtool'uyla çakışıyor (mozilla/pdf.js#20435,
       # react-pdf#2031). Exact pin bilinçlidir; upstream düzelene dek elle
-      # yükseltilir. Bkz. GELISTIRME_PLANI.md Sprint 3.1 notu.
+      # yükseltilir.
       - dependency-name: pdfjs-dist
       - dependency-name: react-pdf
       # Tip tanımları çalışma zamanıyla aynı majörde kalır (Node 22 LTS).

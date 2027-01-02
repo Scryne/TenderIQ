@@ -3,8 +3,7 @@
 > **Durum:** taslak · **Son güncelleme:** 2026-07-28 · **Sahibi:** Scryne
 >
 > KVKK md. 7 ve md. 11 kapsamında "hangi veri, ne kadar süreyle, hangi mekanizmayla
-> silinir" sorusunun tek cevabı bu tablodur. Plan referansı: `GELISTIRME_PLANI.md`
-> J.3 ve F bölümü. **Bu belge sözleşme eklerine (DPA) girer** — hukuk onayından
+> silinir" sorusunun tek cevabı bu tablodur. **Bu belge sözleşme eklerine (DPA) girer** — hukuk onayından
 > geçmeden yayımlanmamalıdır.
 
 ## 1. Silme mekanizmaları

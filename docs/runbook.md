@@ -2,7 +2,7 @@
 
 > **Durum:** beta · **Son güncelleme:** 2026-07-28 · **Sahibi:** Scryne
 >
-> Plan referansı: `GELISTIRME_PLANI.md` J.4. Hedefler `docs/slo.md`dedir.
+> Hedefler `docs/slo.md`dedir.
 > Bu belge tek kişilik bir ekip için yazılmıştır: her bölüm **belirti → teşhis →
 > çözüm → kalıcı önlem** sırasını izler ve teşhis adımları kopyalanıp
 > çalıştırılabilir komutlardır.

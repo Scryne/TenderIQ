@@ -20,7 +20,7 @@ Sözleşme
   diyemez, en fazla haksız yere "kaldı" der.
 - Kovalar dakikada bir hash'tir ve TTL'lidir; temizlik işi gerekmez.
 
-Hedefler ``GELISTIRME_PLANI.md`` J.4'ten gelir ve ``docs/slo.md``de gerekçelendirilir.
+Hedefler ve gerekçeleri ``docs/slo.md``dedir.
 """
 
 from __future__ import annotations

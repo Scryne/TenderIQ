@@ -2,7 +2,6 @@
 
 > **Tur:** #1 · **Tarih:** 2026-07-28 · **Denetleyen:** Scryne + Claude
 > **Kapsam:** `apps/api`, `apps/worker`, `apps/web`, `packages/core` — tüm kod tabanı
-> **Plan referansı:** `GELISTIRME_PLANI.md` Faz 4 (Güvenlik gözden geçirmesi) + J.2
 
 Bu belge bir kerelik rapor değil, **tekrarlanan bir turun kaydı**dır. Her tur
 aynı bölümleri gezer; bulgular ya kapatılır ya da "kabul edilen risk" olarak
